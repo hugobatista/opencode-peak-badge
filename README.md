@@ -7,16 +7,19 @@
 
 `[PEAK]` / `[OFF-PEAK]` badge for OpenCode TUI and OpenCode Desktop. It follows
 the active model's configured peak-hour rules; running subagents are included and
-peak wins. Updates live, including when a session crosses a boundary.
+peak wins. Settings are stored by the plugin's server and shared by both
+surfaces; changes apply live.
 
 ![Demo](docs/demo-peak.png)
 
 ## Features
 
 - TUI: footer badge for the session (`prompt.footer.status`) and Home
-  (`home.footer.status`).
-- Desktop: header chip for the session (`session.header`) and status strip on
-  Home (`window.bottom`).
+  (`home.footer.status`), plus a `/peak-badge` settings editor.
+- Desktop: header chip for the session (`session.header`), status strip on Home
+  (`window.bottom`) and a **Settings → Peak Badge** page.
+- Shared settings: the TUI and Desktop read and write the same server-stored
+  object; an edit in either client updates the other.
 - Provider-agnostic; built-in rules cover DeepSeek models.
 - Tracks running subagent sessions; if any is peak, the parent shows `[PEAK]`.
 - Configurable models, UTC windows, labels, polling and fallback (`alwaysShow`).
@@ -45,27 +48,13 @@ Manual alternative:
 }
 ```
 
-To pass options:
+Settings are edited in the app, not in `opencode.json(c)`. Keep the package entry
+as a string; the object form with `options` is no longer read (see
+[Breaking change](#breaking-change-in-060)).
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": [
-    { "package": "opencode-peak-badge", "options": { "pollSeconds": 30 } }
-  ]
-}
-```
-
-**TUI-only:** add the package to `~/.config/opencode/cli.json`:
-
-```jsonc
-{
-  "plugins": ["opencode-peak-badge"]
-}
-```
-
-Desktop reads only `opencode.json(c)`, not `cli.json`. Use one
-`opencode.json(c)` entry for both, and remove duplicates from `cli.json`.
+Keep the package in `opencode.json(c)`, not only in `cli.json`: the TUI loads its
+part from the connected server, and the shared settings need the plugin's server
+part. `cli.json` is only for TUI-only plugins.
 
 OpenCode reloads plugins when config changes; `/reload` forces a full reload. A
 package update may need a client restart (Desktop loads the GUI bundle from the
@@ -89,6 +78,7 @@ footer badge, or the Desktop header chip. To force a state, see
   light/dark theme so the label keeps AA contrast on the default surfaces.
 - The parent session chip aggregates running subagents. A subagent's own header
   follows that subagent's model.
+- **Settings → Peak Badge** edits the shared settings.
 - Settings → Extensions → Plugins can disable the GUI.
 
 ### OpenCode V1 (legacy)
@@ -105,63 +95,71 @@ Or in `~/.config/opencode/tui.json`:
 { "plugin": ["opencode-peak-badge@opencode-v1"] }
 ```
 
-## Configuration
+## Settings
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": [
-    {
-      "package": "opencode-peak-badge",
-      "options": {
-        "models": [
-          "re:^opencode-go/deepseek",
-          "re:^opencode/deepseek",
-          "re:^deepseek/deepseek"
-        ],
-        "windows": [["01:00", "04:00"], ["06:00", "10:00"]],
-        "weekdaysOnly": true,
-        "pollSeconds": 10
-      }
-    }
-  ]
-}
-```
+Settings live on the server in the plugin's storage (KV) and are shared by every
+TUI and Desktop window connected to that server. Changes apply live: a save in
+the Desktop updates the TUI badge, and a save in the TUI updates the Desktop.
 
-### Options
+- **Desktop:** Settings → Peak Badge.
+- **TUI:** command palette → **Peak Badge settings**, or `/peak-badge`
+  (`/peakbadge` also works).
 
-| Option | Default | Description |
+The TUI has no plugin settings page in its native Settings screen; the command
+opens the host's select/prompt/confirm dialogs. Both editors change the same
+object.
+
+### Defaults
+
+| Setting | Default | Description |
 |---|---|---|
-| `models` | DeepSeek patterns | Rules to track. Replaces the defaults. Strings are exact `provider/model` or `re:<regex>`; objects add per-model `windows`/`weekdaysOnly`. An empty array tracks nothing. |
-| `windows` | `[["01:00","04:00"],["06:00","10:00"]]` | Peak windows in UTC. Each is `["HH:MM","HH:MM"]`, half-open; end ≤ start wraps midnight. An empty array means no peak windows. |
+| `models` | DeepSeek patterns | Rules to track. One entry per row: exact `provider/model`, `re:<regex>`, or a JSON object. Replaces the defaults; an empty list tracks nothing. |
+| `windows` | `[["01:00","04:00"],["06:00","10:00"]]` | Peak windows in UTC. Each is `["HH:MM","HH:MM"]`, half-open; end ≤ start wraps midnight. An empty list means no peak windows. |
 | `weekdaysOnly` | `true` | Weekends are always off-peak. |
 | `pollSeconds` | `10` | Recompute interval (minimum 1). Live events also trigger updates. |
-| `fakeTime` | unset | Fixed ISO timestamp for testing. Overrides `OPENCODE_PEAK_HOURS_FAKE_TIME` in the TUI and works in Desktop. |
-| `subagents` | `true` | Include running subagent sessions; peak wins. |
-| `alwaysShow` | `false` | Show the main model even without a matching rule, using the top-level windows. |
 | `labelPeak` | `"[PEAK]"` | Peak label. |
 | `labelOffPeak` | `"[OFF-PEAK]"` | Off-peak label. |
+| `subagents` | `true` | Include running subagent sessions; peak wins. |
+| `alwaysShow` | `false` | Show the main model even without a matching rule, using the top-level windows. |
 | `debug` | `false` | Append the detected `provider/model` to the badge. |
+| `fakeTime` | unset | Fixed ISO timestamp for testing. Empty uses the real clock. |
 
-`models` **replaces** the default list; provide every model you want tracked. An
-empty array tracks nothing.
+**Reset to defaults** restores this table for both surfaces.
 
 ### Model matching
 
 - Exact `provider/model`, case-insensitive.
 - `re:<pattern>` regex, case-insensitive.
-- Object form for per-model overrides: `{ "id": "provider/model", "windows": [...], "weekdaysOnly": false }`, or the same with `pattern` instead of `id`.
+- JSON object for per-model overrides: `{ "id": "provider/model", "windows": [...], "weekdaysOnly": false }`, or the same with `pattern` instead of `id`.
 - Exact entries beat regex patterns; otherwise the first match wins. Invalid
   patterns are ignored.
-- JSON escapes backslashes: use `"re:^opencode-go/deepseek\\.v4"`.
+- JSON escapes backslashes: use `"re:^opencode-go/deepseek\\.v4"` inside the object
+  text. Plain regex rows do not need JSON escaping.
 
-```jsonc
-"models": [
-  "opencode-go/deepseek-v4-flash",
-  "re:^opencode/deepseek",
-  { "pattern": "^my-provider/.*$", "windows": [["09:00", "17:00"]], "weekdaysOnly": false }
-]
+The editors store one raw line per entry. This is what the models list looks like:
+
+```text
+opencode-go/deepseek-v4-flash
+re:^opencode/deepseek
+{"pattern":"^my-provider/.*$","windows":[["09:00","17:00"]],"weekdaysOnly":false}
 ```
+
+### Scope
+
+- Settings are **per server**. A TUI connected to a different server sees that
+  server's settings.
+- Removing the plugin leaves the stored settings in the server's KV; reset them
+  before uninstalling if you want a clean slate.
+- If the server is unreachable, clients keep the last known settings (or the
+  defaults). The Desktop page shows a connection warning with a Retry action.
+
+### Breaking change in 0.6.0
+
+Plugin `options` in `opencode.json(c)` are no longer read, and there is no
+migration. Re-enter any customization in Settings → Peak Badge or `/peak-badge`.
+The `fakeTime` option is replaced by the `fakeTime` setting; the
+`OPENCODE_PEAK_HOURS_FAKE_TIME` environment variable remains a TUI-only test
+override.
 
 ## Behavior
 
@@ -169,7 +167,8 @@ empty array tracks nothing.
   selection from `$XDG_STATE_HOME/opencode/model.json`. A committed model wins;
   Home uses the pick, then `client.model.default()`.
 - **Subagents:** running descendants from `data.session.family()`; peak wins.
-  `subagents: false` ignores them; `alwaysShow` only affects the main model.
+  Setting `subagents` to false ignores them; `alwaysShow` only affects the main
+  model.
 - **Peak hours:** UTC defaults are Mon–Fri 01:00–04:00 and 06:00–10:00, weekends
   off-peak. Defaults cover DeepSeek on OpenCode Go, OpenCode Zen and the DeepSeek
   direct API; add rules for any other provider/model.
@@ -178,28 +177,22 @@ empty array tracks nothing.
 
 ## Evaluation
 
-TUI, before launching:
+Set **Fake time** in Settings → Peak Badge (Desktop) or `/peak-badge` (TUI):
+
+```text
+2026-09-07T08:30:00Z   # peak
+2026-09-07T12:00:00Z   # off-peak
+```
+
+Clear it to return to the real clock.
+
+For a one-off TUI launch, the environment variable still overrides the shared
+`fakeTime` setting in the TUI:
 
 ```sh
 OPENCODE_PEAK_HOURS_FAKE_TIME=2026-09-07T08:30:00Z opencode   # peak
 OPENCODE_PEAK_HOURS_FAKE_TIME=2026-09-07T12:00:00Z opencode   # off-peak
 ```
-
-Desktop uses the `fakeTime` option, because the Electron renderer may not receive
-the environment variable:
-
-```jsonc
-{
-  "plugins": [
-    {
-      "package": "opencode-peak-badge",
-      "options": { "fakeTime": "2026-09-07T08:30:00Z" }
-    }
-  ]
-}
-```
-
-`fakeTime` overrides the TUI environment variable. Remove it to use real time.
 
 ## Uninstall
 
@@ -208,27 +201,32 @@ opencode plugin remove opencode-peak-badge
 ```
 
 Or remove the entry from `opencode.jsonc` / `cli.json`. Desktop only reads
-`opencode.json(c)`.
+`opencode.json(c)`. Server-stored settings remain in the plugin's KV; reset them
+before removing the plugin if desired.
 
 ## Development
 
 ```sh
 bun install
 bun run typecheck   # TUI + GUI TypeScript configs
-bun test            # core + mocked TUI tests
+bun test            # core, settings, server RPC and mocked TUI tests
 bun run build       # dist/tui.js, dist/server.js, dist/gui-experimental.cjs
 ```
 
 Local development: build, add the absolute repository directory to
 `opencode.json(c)`, then reload. A local directory with `name` and `exports`
 resolves `./tui`, `.` (server) and `./gui-experimental`; Desktop needs
-`dist/gui-experimental.cjs`. For TUI-only development, point at `src/index.tsx`
-instead.
+`dist/gui-experimental.cjs`. A TUI-only local entry has no server part, so it
+uses the defaults and the `/peak-badge` editor cannot persist changes.
 
 - `src/core.ts` — pure rules, badge/subagent resolution and the fake-time clock.
-- `src/index.tsx` — TUI part (`id: peak-badge`).
-- `src/gui.tsx` — Desktop part (`session.header` chip + `window.bottom`).
-- `src/server.ts` — identity-only server part; gives the GUI the `peak-badge` id.
+- `src/settings.ts` — shared settings model, defaults, validation and normalization.
+- `src/rpc.ts` — RPC contract between the server and both clients.
+- `src/server.ts` — server part: stores settings and exposes `get`/`set`/`reset`.
+- `src/index.tsx` — TUI part (`id: peak-badge`) and `/peak-badge` command.
+- `src/tui-settings.ts` — TUI dialog editor.
+- `src/gui.tsx` — Desktop part (`session.header` chip + `window.bottom` + settings page).
+- `src/settings-page.tsx` — Desktop settings page.
 - `scripts/build.ts` — TUI and server bundles; `vite.config.ts` — GUI CJS bundle.
 
 Release check: `npm pack --dry-run`. The package must include `dist/tui.js`,

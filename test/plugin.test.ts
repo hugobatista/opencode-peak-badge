@@ -4,6 +4,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import solid from "@opentui/solid/bun-plugin"
+import {
+  DEFAULT_SETTINGS,
+  modelLines,
+  sanitizeSettings,
+  type PeakBadgeSettings,
+} from "../src/settings"
 
 registerBunPlugin(solid)
 
@@ -37,18 +43,30 @@ type SlotClaim = {
   prepend?: string
   render: (input: { sessionID?: string; mode?: string; showDetails?: boolean }) => unknown
 }
+type CommandLike = {
+  id?: string
+  title?: string
+  group?: string
+  palette?: true
+  slash?: { name: string; aliases?: string[] }
+  run?: (input?: string) => unknown
+}
+type KeymapLayerLike = { mode?: string; commands?: readonly CommandLike[] }
 
 type SessionSeed = { id: string; parentID?: string; model?: ModelRef }
 
 type Harness = {
   events: Array<{ type: string; handler: (e: unknown) => void }>
   claims: SlotClaim[]
+  layers: Array<() => KeymapLayerLike>
   cleanup: () => void
   badge: (sessionID?: string) => Badge
   badgeText: (sessionID?: string) => string
   refresh: () => void
   applyRecentModel: () => Promise<void>
   refreshHomeModel: () => Promise<void>
+  refreshSettings: () => Promise<void>
+  emitSettings: (settings: PeakBadgeSettings) => void
   setDefaultModel: (model: ModelRef | null) => void
   setSession: (session: SessionSeed) => void
   setRunning: (id: string, running: boolean) => void
@@ -57,15 +75,18 @@ type Harness = {
 
 function createHarness(config: {
   defaultModel: ModelRef | null
-  options?: Record<string, unknown>
+  settings?: Partial<PeakBadgeSettings>
   sessions?: SessionSeed[]
   running?: string[]
 }): Harness {
   const events: Array<{ type: string; handler: (e: unknown) => void }> = []
   const claims: SlotClaim[] = []
+  const layers: Array<() => KeymapLayerLike> = []
   const sessions = new Map<string, { parentID?: string; model?: ModelRef }>()
   const running = new Set<string>(config.running ?? [])
   let defaultModel = config.defaultModel
+  let storedSettings = sanitizeSettings({ ...DEFAULT_SETTINGS, ...config.settings })
+  let settingsHandler: ((event: { data: { settings: unknown } }) => void) | undefined
 
   for (const session of config.sessions ?? []) {
     sessions.set(session.id, { parentID: session.parentID, model: session.model })
@@ -80,7 +101,6 @@ function createHarness(config: {
   }
 
   const ctx = {
-    options: config.options ?? {},
     location: { directory: "/project" },
     app: { version: "2.0.10", channel: "dev" },
     client: {
@@ -93,6 +113,25 @@ function createHarness(config: {
           model: sessions.get(sessionID)?.model,
         }),
       },
+      rpc: () => ({
+        get: async () => ({ settings: storedSettings }),
+        set: async (input: { settings: unknown }) => {
+          storedSettings = sanitizeSettings(input.settings)
+          return { settings: storedSettings }
+        },
+        reset: async () => {
+          storedSettings = sanitizeSettings(undefined)
+          return { settings: storedSettings }
+        },
+        events: {
+          on: (_name: string, handler: (event: { data: { settings: unknown } }) => void) => {
+            settingsHandler = handler
+            return () => {
+              if (settingsHandler === handler) settingsHandler = undefined
+            }
+          },
+        },
+      }),
     },
     data: {
       on: (type: string, handler: (e: unknown) => void) => {
@@ -112,10 +151,18 @@ function createHarness(config: {
     theme: {
       text: { muted: RGBA(128), feedback: { warning: { base: RGBA(255) } } },
     },
+    keymap: {
+      layer: (factory: () => KeymapLayerLike) => {
+        layers.push(factory)
+      },
+    },
     ui: {
       slot: (claim: SlotClaim) => {
         claims.push(claim)
         return () => {}
+      },
+      toast: {
+        show: () => {},
       },
     },
     storage: { memory: () => [{}, () => {}] },
@@ -126,12 +173,18 @@ function createHarness(config: {
   return {
     events,
     claims,
+    layers,
     cleanup,
     badge: mod.__test.badge as (sessionID?: string) => Badge,
     badgeText: mod.__test.badgeText as (sessionID?: string) => string,
     refresh: () => mod.__test.refresh?.(fakeNow),
     applyRecentModel: mod.__test.applyRecentModel as () => Promise<void>,
     refreshHomeModel: mod.__test.refreshHomeModel as () => Promise<void>,
+    refreshSettings: mod.__test.refreshSettings as () => Promise<void>,
+    emitSettings: (settings) => {
+      storedSettings = sanitizeSettings(settings)
+      settingsHandler?.({ data: { settings: storedSettings } })
+    },
     setDefaultModel: (model) => {
       defaultModel = model
     },
@@ -172,14 +225,15 @@ const cleanups: Array<() => void> = []
 // fetch so the home/session fallback is deterministic in tests.
 async function init(
   defaultModel: ModelRef | null,
-  options?: Record<string, unknown>,
+  settings?: Partial<PeakBadgeSettings>,
   sessions?: SessionSeed[],
   running?: string[],
 ): Promise<Harness> {
   // Start every test without a picked model so only explicit fixtures apply.
   writeModelFile(undefined)
-  const harness = createHarness({ defaultModel, options, sessions, running })
+  const harness = createHarness({ defaultModel, settings, sessions, running })
   cleanups.push(harness.cleanup)
+  await harness.refreshSettings()
   await harness.applyRecentModel()
   await harness.refreshHomeModel()
   return harness
@@ -191,6 +245,16 @@ describe("module shape", () => {
     expect(typeof mod.default?.setup).toBe("function")
     expect((mod.default as unknown as Record<string, unknown>).tui).toBeUndefined()
     expect((mod.default as unknown as Record<string, unknown>).server).toBeUndefined()
+  })
+
+  test("registers the settings command and slash command", async () => {
+    const harness = await init(DS_FLASH)
+    const layer = harness.layers[0]!()
+    expect(layer.mode).toBe("global")
+    const commands = harness.layers.flatMap((factory) => factory().commands ?? [])
+    const settings = commands.find((command) => command.id === "peak-badge.settings")
+    expect(settings?.palette).toBe(true)
+    expect(settings?.slash?.name).toBe("peak-badge")
   })
 })
 
@@ -256,8 +320,8 @@ describe("default (home) model", () => {
   })
 })
 
-describe("fakeTime option", () => {
-  test("option works without the environment variable", async () => {
+describe("fake time", () => {
+  test("shared fake time works without the environment variable", async () => {
     clearFake()
     clearEnvFake()
     const harness = await init(DS_FLASH, { fakeTime: "2026-09-07T08:30:00Z" })
@@ -265,7 +329,7 @@ describe("fakeTime option", () => {
     expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
   })
 
-  test("environment variable works without the option", async () => {
+  test("environment variable works without shared fake time", async () => {
     clearFake()
     setEnvFake("2026-09-07T08:30:00Z")
     const harness = await init(DS_FLASH)
@@ -273,12 +337,53 @@ describe("fakeTime option", () => {
     expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
   })
 
-  test("option overrides the environment variable", async () => {
+  test("environment variable overrides shared fake time in the TUI", async () => {
     clearFake()
     setEnvFake("2026-09-07T08:30:00Z")
     const harness = await init(DS_FLASH, { fakeTime: "2026-09-07T12:00:00Z" })
     harness.refresh()
+    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+  })
+})
+
+describe("shared settings", () => {
+  test("labels come from the server settings", async () => {
+    const harness = await init(DS_FLASH, { labelPeak: "[HOT]" })
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
+    expect(harness.badge(undefined)).toEqual({ label: "[HOT]", peak: true })
+  })
+
+  test("windows come from the server settings", async () => {
+    const harness = await init(DS_FLASH, { windows: [["12:00", "14:00"]] })
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
     expect(harness.badge(undefined)).toEqual({ label: "[OFF-PEAK]", peak: false })
+  })
+
+  test("empty models tracks nothing", async () => {
+    const harness = await init(DS_FLASH, { models: [] })
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
+    expect(harness.badge(undefined)).toBeUndefined()
+  })
+
+  test("an updated event replaces the settings", async () => {
+    const harness = await init(DS_FLASH)
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
+    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    harness.emitSettings({ ...DEFAULT_SETTINGS, windows: [["12:00", "14:00"]] })
+    expect(harness.badge(undefined)).toEqual({ label: "[OFF-PEAK]", peak: false })
+  })
+
+  test("a reset event restores the defaults", async () => {
+    const harness = await init(DS_FLASH, { labelPeak: "[HOT]" })
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
+    expect(harness.badge(undefined)).toEqual({ label: "[HOT]", peak: true })
+    harness.emitSettings(DEFAULT_SETTINGS)
+    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
   })
 })
 
@@ -431,10 +536,10 @@ describe("subagents", () => {
     const harness = await init(
       GLM,
       {
-        models: [
+        models: modelLines([
           { id: "opencode-go/glm-5.3-flash", windows: [["12:00", "14:00"]], weekdaysOnly: false },
           "re:^opencode-go/deepseek-v4-flash$",
-        ],
+        ]),
       },
       [{ id: "child1", parentID: "main1", model: DS_FLASH }],
       ["child1"],

@@ -8,5 +8,5 @@
     "rootDir": "src"
   },
   "include": ["src"],
-  "exclude": ["src/gui.tsx"]
+  "exclude": ["src/gui.tsx", "src/settings-page.tsx"]
 }

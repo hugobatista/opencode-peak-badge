@@ -1,0 +1,413 @@
+import type { Context } from "@opencode/plugin/tui/context"
+import type { WindowSpec } from "./core"
+import {
+  formatModels,
+  formatWindows,
+  isWindowValid,
+  isValidFakeTime,
+  isValidModelLine,
+  isValidPollSeconds,
+  onOff,
+  type PeakBadgeSettings,
+} from "./settings"
+
+/** The state the settings dialog reads and writes. */
+export type SettingsDialogState = {
+  readonly settings: () => PeakBadgeSettings
+  save(next: PeakBadgeSettings): Promise<void>
+  reset(): Promise<void>
+}
+
+type MainChoice =
+  | "windows"
+  | "models"
+  | "weekdaysOnly"
+  | "subagents"
+  | "alwaysShow"
+  | "labelPeak"
+  | "labelOffPeak"
+  | "debug"
+  | "pollSeconds"
+  | "fakeTime"
+  | "reset"
+  | "done"
+
+type WindowChoice = number | "add" | "remove"
+type ModelChoice = number | "add" | "remove"
+
+const MODEL_HELP =
+  "Exact provider/model, re:<pattern>, or a JSON object with id or pattern and optional windows/weekdaysOnly."
+
+/**
+ * The TUI's settings editor. The TUI SDK has no settings-page registry, so the
+ * editor is a command (`/peak-badge` or the command palette) that opens the
+ * host's native select/prompt/confirm dialogs. Every change is stored through
+ * the shared RPC, so the desktop page and the TUI badge follow it immediately.
+ */
+export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogState): Promise<void> {
+  for (;;) {
+    const current = state.settings()
+    const choice = await ctx.ui.dialog.select<MainChoice>({
+      title: "Peak Badge settings",
+      placeholder: "Filter settings",
+      options: [
+        {
+          title: "Peak windows",
+          value: "windows",
+          description: formatWindows(current.windows),
+          category: "Peak hours",
+        },
+        {
+          title: "Weekdays only",
+          value: "weekdaysOnly",
+          description: onOff(current.weekdaysOnly),
+          category: "Peak hours",
+        },
+        {
+          title: "Models",
+          value: "models",
+          description: formatModels(current.models),
+          category: "Models",
+        },
+        {
+          title: "Include subagents",
+          value: "subagents",
+          description: onOff(current.subagents),
+          category: "Models",
+        },
+        {
+          title: "Show unmatched models",
+          value: "alwaysShow",
+          description: onOff(current.alwaysShow),
+          category: "Models",
+        },
+        {
+          title: "Peak label",
+          value: "labelPeak",
+          description: current.labelPeak,
+          category: "Badge",
+        },
+        {
+          title: "Off-peak label",
+          value: "labelOffPeak",
+          description: current.labelOffPeak,
+          category: "Badge",
+        },
+        {
+          title: "Debug",
+          value: "debug",
+          description: onOff(current.debug),
+          category: "Badge",
+        },
+        {
+          title: "Poll seconds",
+          value: "pollSeconds",
+          description: current.pollSeconds,
+          category: "Refresh",
+        },
+        {
+          title: "Fake time",
+          value: "fakeTime",
+          description: current.fakeTime || "real clock",
+          category: "Advanced",
+        },
+        {
+          title: "Reset to defaults",
+          value: "reset",
+          description: "Restore the built-in settings",
+          category: "Reset",
+        },
+        { title: "Done", value: "done", category: "Actions" },
+      ],
+    })
+    if (choice === undefined || choice === "done") return
+
+    switch (choice) {
+      case "windows":
+        await editWindows(ctx, state)
+        break
+      case "models":
+        await editModels(ctx, state)
+        break
+      case "weekdaysOnly":
+      case "subagents":
+      case "alwaysShow":
+      case "debug":
+        await toggle(ctx, state, choice)
+        break
+      case "labelPeak":
+      case "labelOffPeak":
+        await editText(ctx, state, choice)
+        break
+      case "pollSeconds":
+        await editText(ctx, state, choice, isValidPollSeconds, "Use a number of seconds greater than or equal to 1.")
+        break
+      case "fakeTime":
+        await editText(
+          ctx,
+          state,
+          choice,
+          isValidFakeTime,
+          "Use an ISO timestamp, or leave it empty to use the real clock.",
+        )
+        break
+      case "reset":
+        await reset(ctx, state)
+        break
+    }
+  }
+}
+
+type BooleanKey = "weekdaysOnly" | "subagents" | "alwaysShow" | "debug"
+type TextKey = "labelPeak" | "labelOffPeak" | "pollSeconds" | "fakeTime"
+
+async function toggle(ctx: Context, state: SettingsDialogState, key: BooleanKey): Promise<void> {
+  const current = state.settings()
+  const next = { ...current }
+  next[key] = !current[key]
+  await state.save(next)
+}
+
+async function editText(
+  ctx: Context,
+  state: SettingsDialogState,
+  key: TextKey,
+  validate?: (value: string) => boolean,
+  invalid?: string,
+): Promise<void> {
+  const current = state.settings()
+  const value = await ctx.ui.dialog.prompt({
+    title: key === "labelPeak" ? "Peak label" : key === "labelOffPeak" ? "Off-peak label" : key === "pollSeconds" ? "Poll seconds" : "Fake time",
+    description:
+      key === "labelPeak" || key === "labelOffPeak"
+        ? "Text shown on the badge."
+        : key === "pollSeconds"
+          ? "Seconds between recomputations."
+          : "Refresh the badge with a fixed time for testing.",
+    value: current[key],
+  })
+  if (value === undefined) return
+  if (validate && !validate(value)) {
+    await ctx.ui.dialog.alert({
+      title: "Invalid value",
+      message: invalid ?? "That value is not valid. No change was saved.",
+    })
+    return
+  }
+  const next = { ...state.settings() }
+  next[key] = value
+  await state.save(next)
+}
+
+async function editWindows(ctx: Context, state: SettingsDialogState): Promise<void> {
+  for (;;) {
+    const current = state.settings()
+    const choice = await ctx.ui.dialog.select<WindowChoice>({
+      title: "Peak windows (UTC)",
+      placeholder: "Filter windows",
+      options: [
+        ...current.windows.map((window, index) => ({
+          title: `${window[0]} - ${window[1]}`,
+          value: index,
+          description: isWindowValid(window) ? undefined : "invalid; ignored",
+          category: "Current",
+        })),
+        { title: "Add window", value: "add", category: "Actions" },
+        ...(current.windows.length > 0
+          ? [{ title: "Remove window", value: "remove" as const, category: "Actions" }]
+          : []),
+      ],
+    })
+    if (choice === undefined) return
+    if (choice === "add") {
+      await addWindow(ctx, state)
+      continue
+    }
+    if (choice === "remove") {
+      await removeWindow(ctx, state)
+      continue
+    }
+    await editWindow(ctx, state, choice)
+  }
+}
+
+async function editWindow(ctx: Context, state: SettingsDialogState, index: number): Promise<void> {
+  const current = state.settings()
+  const window = current.windows[index]
+  if (!window) return
+
+  const start = await ctx.ui.dialog.prompt({
+    title: "Window start",
+    description: "UTC time in HH:MM.",
+    value: window[0],
+  })
+  if (start === undefined) return
+  const end = await ctx.ui.dialog.prompt({
+    title: "Window end",
+    description: "UTC time in HH:MM. An end at or before the start wraps midnight.",
+    value: window[1],
+  })
+  if (end === undefined) return
+
+  const next: WindowSpec = [start, end]
+  if (!isWindowValid(next)) {
+    await ctx.ui.dialog.alert({
+      title: "Invalid window",
+      message: "Use HH:MM for both the start and the end. No change was saved.",
+    })
+    return
+  }
+
+  const settings = state.settings()
+  await state.save({
+    ...settings,
+    windows: settings.windows.map((item, itemIndex) => (itemIndex === index ? next : item)),
+  })
+}
+
+async function addWindow(ctx: Context, state: SettingsDialogState): Promise<void> {
+  const start = await ctx.ui.dialog.prompt({
+    title: "Window start",
+    description: "UTC time in HH:MM.",
+    placeholder: "01:00",
+  })
+  if (start === undefined) return
+  const end = await ctx.ui.dialog.prompt({
+    title: "Window end",
+    description: "UTC time in HH:MM. An end at or before the start wraps midnight.",
+    placeholder: "04:00",
+  })
+  if (end === undefined) return
+
+  const window: WindowSpec = [start, end]
+  if (!isWindowValid(window)) {
+    await ctx.ui.dialog.alert({
+      title: "Invalid window",
+      message: "Use HH:MM for both the start and the end. No change was saved.",
+    })
+    return
+  }
+
+  const settings = state.settings()
+  await state.save({ ...settings, windows: [...settings.windows, window] })
+}
+
+async function removeWindow(ctx: Context, state: SettingsDialogState): Promise<void> {
+  const current = state.settings()
+  const index = await ctx.ui.dialog.select<number>({
+    title: "Remove window",
+    options: current.windows.map((window, itemIndex) => ({
+      title: `${window[0]} - ${window[1]}`,
+      value: itemIndex,
+      category: "Current",
+    })),
+  })
+  if (index === undefined) return
+  await state.save({
+    ...current,
+    windows: current.windows.filter((_, itemIndex) => itemIndex !== index),
+  })
+}
+
+async function editModels(ctx: Context, state: SettingsDialogState): Promise<void> {
+  for (;;) {
+    const current = state.settings()
+    const choice = await ctx.ui.dialog.select<ModelChoice>({
+      title: "Models",
+      placeholder: "Filter models",
+      options: [
+        ...current.models.map((model, index) => ({
+          title: model || "(empty)",
+          value: index,
+          description: isValidModelLine(model) ? undefined : "invalid; ignored",
+          category: "Current",
+        })),
+        { title: "Add model", value: "add", category: "Actions" },
+        ...(current.models.length > 0
+          ? [{ title: "Remove model", value: "remove" as const, category: "Actions" }]
+          : []),
+      ],
+    })
+    if (choice === undefined) return
+    if (choice === "add") {
+      await addModel(ctx, state)
+      continue
+    }
+    if (choice === "remove") {
+      await removeModel(ctx, state)
+      continue
+    }
+    await editModel(ctx, state, choice)
+  }
+}
+
+async function editModel(ctx: Context, state: SettingsDialogState, index: number): Promise<void> {
+  const current = state.settings()
+  const model = current.models[index]
+  if (model === undefined) return
+
+  const value = await ctx.ui.dialog.prompt({
+    title: "Model",
+    description: MODEL_HELP,
+    value: model,
+  })
+  if (value === undefined) return
+  if (!isValidModelLine(value)) {
+    await ctx.ui.dialog.alert({
+      title: "Invalid model",
+      message: `${MODEL_HELP} No change was saved.`,
+    })
+    return
+  }
+
+  const settings = state.settings()
+  await state.save({
+    ...settings,
+    models: settings.models.map((item, itemIndex) => (itemIndex === index ? value : item)),
+  })
+}
+
+async function addModel(ctx: Context, state: SettingsDialogState): Promise<void> {
+  const value = await ctx.ui.dialog.prompt({
+    title: "Model",
+    description: MODEL_HELP,
+    placeholder: "provider/model",
+  })
+  if (value === undefined) return
+  if (!isValidModelLine(value)) {
+    await ctx.ui.dialog.alert({
+      title: "Invalid model",
+      message: `${MODEL_HELP} No change was saved.`,
+    })
+    return
+  }
+
+  const settings = state.settings()
+  await state.save({ ...settings, models: [...settings.models, value] })
+}
+
+async function removeModel(ctx: Context, state: SettingsDialogState): Promise<void> {
+  const current = state.settings()
+  const index = await ctx.ui.dialog.select<number>({
+    title: "Remove model",
+    options: current.models.map((model, itemIndex) => ({
+      title: model || "(empty)",
+      value: itemIndex,
+      category: "Current",
+    })),
+  })
+  if (index === undefined) return
+  await state.save({
+    ...current,
+    models: current.models.filter((_, itemIndex) => itemIndex !== index),
+  })
+}
+
+async function reset(ctx: Context, state: SettingsDialogState): Promise<void> {
+  const confirmed = await ctx.ui.dialog.confirm({
+    title: "Reset Peak Badge settings",
+    message: "Restore the built-in peak windows, models, labels and flags?",
+    label: { confirm: "Reset", cancel: "Cancel" },
+  })
+  if (confirmed) await state.reset()
+}

@@ -17,6 +17,7 @@ const js = await Bun.build({
   plugins: [solidPlugin],
   external: [
     "@opencode/plugin",
+    "@opencode/plugin/rpc",
     "@opencode/plugin/tui",
     "@opencode/plugin/tui/context",
     "@opencode/theme",
@@ -44,7 +45,7 @@ const server = await Bun.build({
   target: "node",
   format: "esm",
   sourcemap: "external",
-  external: ["@opencode/plugin"],
+  external: ["@opencode/plugin", "@opencode/plugin/rpc"],
 })
 
 for (const log of server.logs) {

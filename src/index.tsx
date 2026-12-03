@@ -5,17 +5,17 @@ import { watch } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { createMemo, createSignal } from "solid-js"
+import { createEffect, createMemo, createRoot, createSignal, onCleanup } from "solid-js"
 import {
   badgeForModels,
   currentNow,
-  resolveRules,
   runningSubagentRefs,
   type BadgeState,
   type ModelRef,
-  type PeakHoursOptions,
-  type RuleSet,
 } from "./core"
+import { createSettingsSync } from "./settings-client"
+import { resolveSettings, sanitizeSettings, type PeakBadgeSettings } from "./settings"
+import { openPeakBadgeSettings, type SettingsDialogState } from "./tui-settings"
 
 type BadgeView = { state: BadgeState | undefined; model: ModelRef | undefined }
 
@@ -32,20 +32,83 @@ function stateDir(): string {
 export default Plugin.define({
   id: "peak-badge",
   setup(ctx: Context) {
-    const options: PeakHoursOptions = (ctx.options ?? {}) as PeakHoursOptions
-    const rules: RuleSet = resolveRules(options)
-    const labels = {
-      peak: options.labelPeak ?? "[PEAK]",
-      offPeak: options.labelOffPeak ?? "[OFF-PEAK]",
+    // Settings are shared with the desktop app through the plugin's server
+    // RPC. The local signal is the optimistic value used by the badge and the
+    // /peak-badge editor; events replace it with the server's canonical copy.
+    const [settings, setSettings] = createSignal<PeakBadgeSettings>(sanitizeSettings(undefined))
+
+    function resolved() {
+      return resolveSettings(settings())
     }
-    const pollSeconds = Math.max(1, Number(options.pollSeconds) || 10)
-    const subagents = options.subagents ?? true
-    const alwaysShow = options.alwaysShow ?? false
-    const debug = options.debug ?? false
 
     function now(): Date {
-      return currentNow(options.fakeTime ?? process.env.OPENCODE_PEAK_HOURS_FAKE_TIME)
+      // The environment variable is a TUI-only test override; the shared
+      // setting is the normal source.
+      const env = process.env.OPENCODE_PEAK_HOURS_FAKE_TIME
+      return currentNow(env || resolved().fakeTime)
     }
+
+    // A save or reset is in flight; an older get response or event must not
+    // overwrite the value the editor just applied.
+    let saving = false
+
+    const sync = createSettingsSync({
+      client: () => ctx.client,
+      set: setSettings,
+      canApply: () => !saving,
+      onSaveError: (message) => {
+        ctx.ui.toast.show({
+          variant: "error",
+          message: `Peak Badge settings: ${message}`,
+        })
+      },
+    })
+
+    sync.connect()
+
+    const refreshSettings = () => sync.refresh()
+
+    async function saveSettings(next: PeakBadgeSettings): Promise<void> {
+      saving = true
+      try {
+        await sync.save(next)
+      } finally {
+        saving = false
+      }
+    }
+
+    async function resetSettings(): Promise<void> {
+      saving = true
+      try {
+        await sync.reset()
+      } finally {
+        saving = false
+      }
+    }
+
+    const settingsState: SettingsDialogState = {
+      settings,
+      save: saveSettings,
+      reset: resetSettings,
+    }
+
+    // `mode: "global"` is required for palette and slash commands; the default
+    // base mode hides them outside its input mode.
+    ctx.keymap.layer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: "peak-badge.settings",
+          title: "Peak Badge settings",
+          description: "Peak windows, models, labels and refresh",
+          group: "Peak Badge",
+          bind: false,
+          palette: true,
+          slash: { name: "peak-badge", aliases: ["peakbadge"] },
+          run: () => openPeakBadgeSettings(ctx, settingsState),
+        },
+      ],
+    }))
 
     const [tick, setTick] = createSignal(now().getTime())
     const [version, setVersion] = createSignal(0)
@@ -63,12 +126,6 @@ export default Plugin.define({
     let activeSessionID: string | undefined
     let lastAppliedKey: string | undefined
     let debounceTimer: ReturnType<typeof setTimeout> | undefined
-
-    const timer = setInterval(() => {
-      setTick(now().getTime())
-      // Safety net in case a filesystem event is missed.
-      void applyRecentModel()
-    }, pollSeconds * 1000)
 
     async function applyRecentModel(): Promise<void> {
       const dir = stateDir()
@@ -109,6 +166,7 @@ export default Plugin.define({
       try {
         return watch(stateDir(), () => scheduleModelRefresh())
       } catch {
+        // The state directory may not exist yet; the poll interval covers it.
         return undefined
       }
     })()
@@ -175,7 +233,7 @@ export default Plugin.define({
     }
 
     function childRefs(sessionID: string): ModelRef[] {
-      if (!subagents) return []
+      if (!resolved().subagents) return []
       return runningSubagentRefs({
         sessionID,
         family: (id) => ctx.data.session.family(id),
@@ -193,14 +251,15 @@ export default Plugin.define({
         if (sessionID) picked.delete(sessionID)
         activeSessionID = sessionID
       }
+      const current = resolved()
       const main = mainRef(sessionID)
       const state = badgeForModels({
         now: new Date(tick()),
-        rules,
-        labels,
+        rules: current.rules,
+        labels: current.labels,
         main,
         subagents: sessionID ? childRefs(sessionID) : [],
-        alwaysShow,
+        alwaysShow: current.alwaysShow,
       })
       return { state, model: main }
     }
@@ -210,7 +269,7 @@ export default Plugin.define({
     }
 
     function badgeText(view: BadgeView): string {
-      const model = debug && view.model ? `${view.model.providerID}/${view.model.id}` : ""
+      const model = resolved().debug && view.model ? `${view.model.providerID}/${view.model.id}` : ""
       return [view.state?.label ?? "", model].filter(Boolean).join(" ")
     }
 
@@ -239,6 +298,7 @@ export default Plugin.define({
         synced.delete(event.data.sessionID)
         if (changed || hadPick) setVersion((value) => value + 1)
       }),
+      ctx.data.on("server.connected", () => sync.connect()),
     ]
 
     const disposeSessionSlot = ctx.ui.slot({
@@ -250,17 +310,39 @@ export default Plugin.define({
       render: () => renderBadge(undefined),
     })
 
+    // Recompute the badge on the shared poll interval and update immediately
+    // when a settings event changes the poll interval or the fake clock. The
+    // effect needs its own root because plugin setup runs outside a Solid owner.
+    let pollTimer: ReturnType<typeof setInterval> | undefined
+    const disposeTimer = createRoot((dispose) => {
+      createEffect(() => {
+        const current = resolved()
+        setTick(now().getTime())
+        clearInterval(pollTimer)
+        pollTimer = setInterval(() => {
+          setTick(now().getTime())
+          // Safety net in case a filesystem event is missed.
+          void applyRecentModel()
+        }, current.pollSeconds * 1000)
+        onCleanup(() => clearInterval(pollTimer))
+      })
+      return dispose
+    })
+
     __test.badge = badge
     __test.badgeText = (sessionID?: string) => badgeText(badgeView(sessionID))
     __test.refresh = (date?: Date) => setTick((date ?? now()).getTime())
     __test.applyRecentModel = applyRecentModel
     __test.refreshHomeModel = refreshHomeModel
+    __test.refreshSettings = refreshSettings
 
     return () => {
+      disposeTimer()
+      clearInterval(pollTimer)
+      sync.stop()
       for (const dispose of disposeEvents) dispose()
       disposeSessionSlot()
       disposeHomeSlot()
-      clearInterval(timer)
       clearTimeout(debounceTimer)
       homeWatcher?.close()
     }
@@ -274,4 +356,12 @@ export const __test: {
   refresh: ((date?: Date) => void) | undefined
   applyRecentModel: (() => Promise<void>) | undefined
   refreshHomeModel: (() => Promise<void>) | undefined
-} = { badge: undefined, badgeText: undefined, refresh: undefined, applyRecentModel: undefined, refreshHomeModel: undefined }
+  refreshSettings: (() => Promise<void>) | undefined
+} = {
+  badge: undefined,
+  badgeText: undefined,
+  refresh: undefined,
+  applyRecentModel: undefined,
+  refreshHomeModel: undefined,
+  refreshSettings: undefined,
+}

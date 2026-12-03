@@ -8,17 +8,10 @@ export type ModelEntryObject =
 
 export type ModelEntrySpec = string | ModelEntryObject
 
-export type PeakHoursOptions = {
+export type RuleOptions = {
   models?: ModelEntrySpec[]
   windows?: WindowSpec[]
   weekdaysOnly?: boolean
-  pollSeconds?: number
-  fakeTime?: string
-  labelPeak?: string
-  labelOffPeak?: string
-  subagents?: boolean
-  alwaysShow?: boolean
-  debug?: boolean
 }
 
 export type ResolvedModelRule = {
@@ -49,8 +42,8 @@ export const DEFAULT_MODELS: ModelEntrySpec[] = [
   "re:^deepseek/deepseek",
 ]
 
-// Resolves the clock used by the badge. `fakeTime` is the plugin option shared by
-// the TUI and the desktop; the TUI also passes its legacy environment variable.
+// Resolves the clock used by the badge. `fakeTime` comes from the shared
+// settings; the TUI also passes its test-only environment variable.
 export function currentNow(fakeTime?: string, realNow: Date = new Date()): Date {
   if (fakeTime) {
     const parsed = new Date(fakeTime)
@@ -115,7 +108,7 @@ function buildRule(
   }
 }
 
-export function resolveRules(options: PeakHoursOptions = {}): RuleSet {
+export function resolveRules(options: RuleOptions = {}): RuleSet {
   const defaultWindows = parseWindows(options.windows ?? DEFAULT_WINDOWS)
   const defaultWeekdays = options.weekdaysOnly ?? true
   const entries = options.models ?? DEFAULT_MODELS
@@ -159,6 +152,14 @@ export function resolveRules(options: PeakHoursOptions = {}): RuleSet {
   }
 }
 
+// Whether one configured model entry is usable. Shared by the settings editors
+// so a typo in an exact id or an unsafe regex is reported instead of silently
+// matching nothing.
+export function isValidModelEntry(entry: ModelEntrySpec): boolean {
+  const rules = resolveRules({ models: [entry] })
+  return rules.exact.size > 0 || rules.patterns.length > 0
+}
+
 function isSafeRegex(source: string): boolean {
   let depth = 0
   let inClass = false
@@ -189,6 +190,7 @@ function compileRegex(source: string): RegExp | undefined {
     if (!isSafeRegex(source)) return undefined
     return new RegExp(source, "i")
   } catch {
+    // An invalid regex is ignored; resolveRules skips this entry.
     return undefined
   }
 }
