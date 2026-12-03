@@ -10,7 +10,7 @@ the active model's configured peak-hour rules; running subagents are included an
 peak wins. Settings are stored by the plugin's server and shared by both
 surfaces; changes apply live.
 
-![Demo](docs/demo-peak.png)
+![TUI with the peak badge](docs/demo-peak.png)
 
 ## Features
 
@@ -81,6 +81,8 @@ footer badge, or the Desktop header chip. To force a state, see
 - **Settings → Peak Badge** edits the shared settings.
 - Settings → Extensions → Plugins can disable the GUI.
 
+![Desktop session with the peak badge](docs/demo-desktop-session.png)
+
 ### OpenCode V1 (legacy)
 
 `0.3.0` is the last V1-compatible release; npm `latest` is V2. Pin it:
@@ -108,6 +110,8 @@ the Desktop updates the TUI badge, and a save in the TUI updates the Desktop.
 The TUI has no plugin settings page in its native Settings screen; the command
 opens the host's select/prompt/confirm dialogs. Both editors change the same
 object.
+
+![Desktop Settings → Peak Badge page](docs/demo-desktop-settings.png)
 
 ### Defaults
 
