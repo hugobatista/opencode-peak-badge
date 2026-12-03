@@ -6,7 +6,7 @@
       "name": "opencode-peak-badge",
       "devDependencies": {
         "@opencode/plugin": "2.4.2",
-        "@opencode/theme": "2.4.2",
+        "@opencode/theme": "2.4.3",
         "@opentui/core": "0.9.9",
         "@opentui/solid": "0.9.9",
         "@types/bun": "^1.4.5",
@@ -248,7 +248,7 @@
 
     "@opencode/schema": ["@opencode/schema@2.4.2", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-/qAbNPjIO4uOvaBB9UcxUZUGXtdp8OeR65gUi8HrVrxSJMxocMg7Yky7U2iiZzGiE9mE4NsQQK9F8cN/2vjkoA=="],
 
-    "@opencode/theme": ["@opencode/theme@2.4.2", "", { "dependencies": { "@opentui/core": "0.9.9", "effect": "4.1.0" } }, "sha512-Kw6SPRsv17VmIdVH1LkaztcoARpNed3ueynr/ifzrWG4J7ynzOZCxfJm5DATKT+0b/4HQsL6grvmGRV8AQVijw=="],
+    "@opencode/theme": ["@opencode/theme@2.4.3", "", { "dependencies": { "@opentui/core": "0.9.9", "effect": "4.1.0" } }, "sha512-FBQCI9RLjh7tOWdmdQ/sx9PycAFSdMNvZCSLWXnesQI17eoRzdMJDR8eq1QZ+nhfzoKYqrI22unEVKbbQXzkBA=="],
 
     "@opencode/util": ["@opencode/util@2.4.2", "", { "dependencies": { "@effect/opentelemetry": "4.1.0", "@effect/platform-node": "4.1.0", "@effect/platform-node-shared": "4.1.0", "@npmcli/arborist": "9.4.0", "@npmcli/config": "10.8.1", "@opentelemetry/api": "1.9.0", "@opentelemetry/api-logs": "0.219.0", "@opentelemetry/context-async-hooks": "2.8.0", "@opentelemetry/exporter-trace-otlp-http": "0.219.0", "@opentelemetry/resources": "2.8.0", "@opentelemetry/sdk-logs": "0.219.0", "@opentelemetry/sdk-metrics": "2.8.0", "@opentelemetry/sdk-trace-base": "2.8.0", "@opentelemetry/sdk-trace-node": "2.8.0", "cross-spawn": "7.0.6", "effect": "4.1.0", "glob": "13.0.5", "mime-types": "3.0.2", "minimatch": "10.2.5", "npm-package-arg": "13.0.2", "open": "11.0.4", "pacote": "21.5.1" } }, "sha512-anYWKTU+N35MuNL/l0x8uREG4Gb7CvyAfRDJhz6JAg9yQSpGYqPNQUJqaPgPpXA0Zrac1uJCEGXx9Zb4HG+fjA=="],
 
