@@ -85,6 +85,8 @@ footer badge, or the Desktop header chip. To force a state, see
 - **Home / draft:** `window.bottom` strip shown while no session is routed. It
   uses `client.model.default()`; it may lag behind the Home picker until a session
   starts.
+- The peak state is orange on both surfaces. The shade follows the active
+  light/dark theme so the label keeps AA contrast on the default surfaces.
 - The parent session chip aggregates running subagents. A subagent's own header
   follows that subagent's model.
 - Settings → Extensions → Plugins can disable the GUI.

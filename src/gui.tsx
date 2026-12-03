@@ -35,6 +35,16 @@ const chipStyle = {
   "white-space": "nowrap",
 }
 
+// Light surfaces need a deeper orange to keep AA contrast (~6.3:1 on white);
+// dark surfaces can use the brighter brand orange (~7.7:1 on #161616). The hex
+// fallbacks keep the badge orange on Desktop builds without the v2 palette.
+const PEAK_COLOR_LIGHT = "var(--v2-orange-1000, #954c27)"
+const PEAK_COLOR_DARK = "var(--v2-orange-600, #ff8648)"
+
+function peakColor(mode: "light" | "dark"): string {
+  return mode === "dark" ? PEAK_COLOR_DARK : PEAK_COLOR_LIGHT
+}
+
 function toRef(model: { providerID?: string; id?: string } | null | undefined): ModelRef | undefined {
   return model?.providerID && model.id ? { providerID: model.providerID, id: model.id } : undefined
 }
@@ -76,6 +86,10 @@ export default Plugin.define({
     function badgeText(view: BadgeView): string {
       const model = debug && view.model ? `${view.model.providerID}/${view.model.id}` : ""
       return [view.state?.label ?? "", model].filter(Boolean).join(" ")
+    }
+
+    function badgeColor(state: BadgeState | undefined): string | undefined {
+      return state?.peak ? peakColor(ctx.appearance.mode()) : undefined
     }
 
     function sessionMainModel(input: SessionInput): ModelRef | undefined {
@@ -123,7 +137,7 @@ export default Plugin.define({
         <Show when={badgeText(view())}>
           {(text) => (
             <span
-              style={chipStyle}
+              style={{ ...chipStyle, color: badgeColor(view().state) }}
               title={text()}
               aria-label={props.input.compact ? text() : undefined}
             >
@@ -155,8 +169,11 @@ export default Plugin.define({
     })
 
     function HomeBadge() {
-      const text = badgeText(homeView())
-      return text ? <span>{text}</span> : null
+      return (
+        <Show when={badgeText(homeView())}>
+          {(text) => <span style={{ color: badgeColor(homeView().state) }}>{text()}</span>}
+        </Show>
+      )
     }
 
     async function refreshDefaultModel(): Promise<void> {

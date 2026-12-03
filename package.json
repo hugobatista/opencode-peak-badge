@@ -1,6 +1,6 @@
 {
   "name": "opencode-peak-badge",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "OpenCode plugin for TUI and Desktop: live [PEAK]/[OFF-PEAK] badge for any model with configured peak hours. Provider-agnostic; ships with DeepSeek defaults.",
   "type": "module",
   "license": "MIT",
