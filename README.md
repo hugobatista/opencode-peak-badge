@@ -140,7 +140,8 @@ object.
 - JSON escapes backslashes: use `"re:^opencode-go/deepseek\\.v4"` inside the object
   text. Plain regex rows do not need JSON escaping.
 
-The editors store one raw line per entry. This is what the models list looks like:
+The shared models setting stores one raw line per entry. Both the Desktop and
+TUI editors show and edit that list:
 
 ```text
 opencode-go/deepseek-v4-flash
