@@ -64,7 +64,7 @@
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.4.2",
+    "@opencode/plugin": "2.4.3",
     "@opencode/theme": "2.4.3",
     "@opentui/core": "0.9.9",
     "@opentui/solid": "0.9.9",
