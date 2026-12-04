@@ -67,6 +67,15 @@
       "groupName": "security updates",
       "dependencyDashboardApproval": false,
       "minimumReleaseAge": null
+    },
+    {
+      "matchPackageNames": [
+        "solid-js"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "rebaseWhen": "never"
     }
   ]
 }
