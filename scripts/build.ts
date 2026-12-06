@@ -4,6 +4,7 @@
 // The desktop GUI bundle is built separately by Vite (see vite.config.ts).
 import solidPlugin from "@opentui/solid/bun-plugin"
 import { rename } from "node:fs/promises"
+import { join } from "node:path"
 
 const js = await Bun.build({
   entrypoints: ["src/index.tsx"],
@@ -59,7 +60,10 @@ if (!server.success) {
   process.exit(1);
 }
 
-const proc = Bun.spawnSync(["tsc", "-p", "tsconfig.build.json"], { stdio: ["ignore", "inherit", "inherit"] })
+const tsc = join(import.meta.dir, "..", "node_modules", "typescript", "lib", "tsc.js")
+const proc = Bun.spawnSync([process.execPath, tsc, "-p", "tsconfig.build.json"], {
+  stdio: ["ignore", "inherit", "inherit"],
+})
 if (proc.exitCode !== 0) {
   console.error("tsc declarations failed");
   process.exit(1);

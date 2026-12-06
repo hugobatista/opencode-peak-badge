@@ -50,11 +50,11 @@
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.gui.json --noEmit",
+    "typecheck": "bun node_modules/typescript/lib/tsc.js --noEmit && bun node_modules/typescript/lib/tsc.js -p tsconfig.gui.json --noEmit",
     "check:host": "bash scripts/check-host.sh",
     "build": "bun run build:tui && bun run build:gui",
     "build:tui": "bun run scripts/build.ts",
-    "build:gui": "vite build",
+    "build:gui": "bun node_modules/vite/bin/vite.js build",
     "prepublishOnly": "bun run typecheck && bun test && bun run build"
   },
   "peerDependencies": {
