@@ -1,6 +1,7 @@
 {
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "github>hugobatista/renovate-orchestrator//presets/major-automerge"
   ],
   "minimumReleaseAge": "5 days",
   "prCreation": "not-pending",
@@ -142,6 +143,7 @@
       "matchUpdateTypes": [
         "major"
       ],
+      "automerge": false,
       "rebaseWhen": "never"
     }
   ],
