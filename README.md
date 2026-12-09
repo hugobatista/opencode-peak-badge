@@ -234,8 +234,7 @@ uses the defaults and the `/peak-badge` editor cannot persist changes.
 - `src/settings-page.tsx` — Desktop settings page.
 - `scripts/build.ts` — TUI and server bundles; `vite.config.ts` — GUI CJS bundle.
 
-Release check: `npm pack --dry-run`. The package must include `dist/tui.js`,
-`dist/server.js` and `dist/gui-experimental.cjs`; scan for secrets before
+Run the [pre-release checklist](CONTRIBUTING.md#pre-release-checklist) before
 publishing.
 
 ## License
