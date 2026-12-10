@@ -8,6 +8,7 @@ import {
   matchRule,
   mergeBadges,
   modelKey,
+  nextBadgeChange,
   parseHHMM,
   parseWindows,
   resolveRules,
@@ -196,6 +197,49 @@ describe("mergeBadges", () => {
   test("later off-peak does not override peak", () => expect(mergeBadges([peak, off])).toEqual(peak))
 })
 
+describe("nextBadgeChange", () => {
+  const flash = matchRule(resolveRules({}), modelKey("opencode-go", "deepseek-v4-flash"))!
+  const saturday = matchRule(
+    resolveRules({ models: [{ id: "x/y", windows: [["06:00", "10:00"]], weekdaysOnly: false }] }),
+    modelKey("x", "y"),
+  )!
+
+  test("no rules -> undefined", () => expect(nextBadgeChange(d("2026-09-07T08:30:00Z"), [])).toBeUndefined())
+  test("peak ends at the window end", () =>
+    expect(nextBadgeChange(d("2026-09-07T08:30:00Z"), [flash])).toEqual(d("2026-09-07T10:00:00Z")))
+  test("off-peak waits for the next window start", () =>
+    expect(nextBadgeChange(d("2026-09-07T12:00:00Z"), [flash])).toEqual(d("2026-09-08T01:00:00Z")))
+  test("gap between windows ends at the next start", () =>
+    expect(nextBadgeChange(d("2026-09-07T04:30:00Z"), [flash])).toEqual(d("2026-09-07T06:00:00Z")))
+  test("weekend waits for Monday", () =>
+    expect(nextBadgeChange(d("2026-09-12T07:00:00Z"), [flash])).toEqual(d("2026-09-14T01:00:00Z")))
+  test("a rule without weekdaysOnly keeps a Saturday window", () =>
+    expect(nextBadgeChange(d("2026-09-12T07:00:00Z"), [saturday])).toEqual(d("2026-09-12T10:00:00Z")))
+  test("overnight window ends after midnight", () => {
+    const overnight = matchRule(
+      resolveRules({ models: [{ id: "x/y", windows: [["22:00", "02:00"]], weekdaysOnly: false }] }),
+      modelKey("x", "y"),
+    )!
+    expect(nextBadgeChange(d("2026-09-07T23:00:00Z"), [overnight])).toEqual(d("2026-09-08T02:00:00Z"))
+  })
+  test("aggregate peak ignores a gap covered by another rule", () => {
+    const continuous = matchRule(
+      resolveRules({
+        models: [
+          { id: "x/y", windows: [["01:00", "10:00"]] },
+          "re:^opencode-go/deepseek",
+        ],
+      }),
+      modelKey("x", "y"),
+    )!
+    expect(nextBadgeChange(d("2026-09-07T08:30:00Z"), [flash, continuous])).toEqual(d("2026-09-07T10:00:00Z"))
+  })
+  test("permanently off-peak -> undefined", () => {
+    const disabled = matchRule(resolveRules({ windows: [] }), modelKey("opencode-go", "deepseek-v4-flash"))!
+    expect(nextBadgeChange(d("2026-09-07T08:30:00Z"), [disabled])).toBeUndefined()
+  })
+})
+
 describe("resolveRules fallback", () => {
   test("uses top-level windows and weekdaysOnly", () => {
     const rules = resolveRules({ windows: [["09:00", "11:00"]], weekdaysOnly: false })
@@ -268,7 +312,7 @@ describe("badgeForModels", () => {
         subagents: [],
         alwaysShow: false,
       }),
-    ).toEqual({ label: "[PEAK]", peak: true }))
+    ).toEqual({ label: "[PEAK]", peak: true, until: d("2026-09-07T10:00:00Z").getTime() }))
 
   test("untracked main without alwaysShow -> undefined", () =>
     expect(
@@ -292,7 +336,7 @@ describe("badgeForModels", () => {
         subagents: [],
         alwaysShow: true,
       }),
-    ).toEqual({ label: "[PEAK]", peak: true }))
+    ).toEqual({ label: "[PEAK]", peak: true, until: d("2026-09-07T10:00:00Z").getTime() }))
 
   test("running subagent peak wins over an off-peak main", () =>
     expect(
@@ -304,7 +348,7 @@ describe("badgeForModels", () => {
         subagents: [flash],
         alwaysShow: false,
       }),
-    ).toEqual({ label: "[PEAK]", peak: true }))
+    ).toEqual({ label: "[PEAK]", peak: true, until: d("2026-09-07T10:00:00Z").getTime() }))
 
   test("unmatched subagent adds nothing", () =>
     expect(
@@ -316,7 +360,38 @@ describe("badgeForModels", () => {
         subagents: [{ providerID: "other", id: "model" }],
         alwaysShow: false,
       }),
-    ).toEqual({ label: "[OFF-PEAK]", peak: false }))
+    ).toEqual({ label: "[OFF-PEAK]", peak: false, until: d("2026-09-07T12:00:00Z").getTime() }))
+
+  test("aggregate peak remains until the last contributing peak ends", () => {
+    const continuous = resolveRules({
+      models: [
+        "re:^opencode-go/deepseek-v4-flash$",
+        { id: "opencode-go/glm-5.3-flash", windows: [["01:00", "10:00"]], weekdaysOnly: false },
+      ],
+    })
+    expect(
+      badgeForModels({
+        now: d("2026-09-07T04:30:00Z"),
+        rules: continuous,
+        labels,
+        main: glm,
+        subagents: [flash],
+        alwaysShow: false,
+      }),
+    ).toEqual({ label: "[PEAK]", peak: true, until: d("2026-09-07T10:00:00Z").getTime() })
+  })
+
+  test("off-peak main waits for the next peak start", () =>
+    expect(
+      badgeForModels({
+        now: d("2026-09-07T12:00:00Z"),
+        rules: defaults,
+        labels,
+        main: flash,
+        subagents: [],
+        alwaysShow: false,
+      }),
+    ).toEqual({ label: "[OFF-PEAK]", peak: false, until: d("2026-09-08T01:00:00Z").getTime() }))
 })
 
 describe("runningSubagentRefs", () => {

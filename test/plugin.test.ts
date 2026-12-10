@@ -36,7 +36,7 @@ const mod = await import("../src/index.tsx")
 
 const RGBA = (r: number) => ({ r, g: 0, b: 0, a: 1 })
 
-type Badge = { label: string; peak: boolean } | undefined
+type Badge = { label: string; peak: boolean; until?: number } | undefined
 type ModelRef = { providerID: string; id: string }
 type SlotClaim = {
   append?: string
@@ -277,21 +277,22 @@ describe("default (home) model", () => {
     const harness = await init(DS_FLASH)
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)?.until).toBe(Date.parse("2026-09-07T10:00:00Z"))
   })
 
   test("[OFF-PEAK] off-peak", async () => {
     const harness = await init(DS_FLASH)
     setFake("2026-09-07T12:00:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[OFF-PEAK]", peak: false })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[OFF-PEAK]", peak: false })
   })
 
   test("[OFF-PEAK] on weekends", async () => {
     const harness = await init(DS_FLASH)
     setFake("2026-09-12T07:00:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[OFF-PEAK]", peak: false })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[OFF-PEAK]", peak: false })
   })
 
   test("untracked default -> no badge", async () => {
@@ -316,7 +317,7 @@ describe("default (home) model", () => {
     harness.setDefaultModel(DS_FLASH)
     harness.emit("model.updated", {})
     await harness.refreshHomeModel()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
   })
 })
 
@@ -326,7 +327,7 @@ describe("fake time", () => {
     clearEnvFake()
     const harness = await init(DS_FLASH, { fakeTime: "2026-09-07T08:30:00Z" })
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("environment variable works without shared fake time", async () => {
@@ -334,7 +335,7 @@ describe("fake time", () => {
     setEnvFake("2026-09-07T08:30:00Z")
     const harness = await init(DS_FLASH)
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("environment variable overrides shared fake time in the TUI", async () => {
@@ -342,7 +343,7 @@ describe("fake time", () => {
     setEnvFake("2026-09-07T08:30:00Z")
     const harness = await init(DS_FLASH, { fakeTime: "2026-09-07T12:00:00Z" })
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
   })
 })
 
@@ -351,14 +352,14 @@ describe("shared settings", () => {
     const harness = await init(DS_FLASH, { labelPeak: "[HOT]" })
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[HOT]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[HOT]", peak: true })
   })
 
   test("windows come from the server settings", async () => {
     const harness = await init(DS_FLASH, { windows: [["12:00", "14:00"]] })
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[OFF-PEAK]", peak: false })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[OFF-PEAK]", peak: false })
   })
 
   test("empty models tracks nothing", async () => {
@@ -372,18 +373,18 @@ describe("shared settings", () => {
     const harness = await init(DS_FLASH)
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
     harness.emitSettings({ ...DEFAULT_SETTINGS, windows: [["12:00", "14:00"]] })
-    expect(harness.badge(undefined)).toEqual({ label: "[OFF-PEAK]", peak: false })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[OFF-PEAK]", peak: false })
   })
 
   test("a reset event restores the defaults", async () => {
     const harness = await init(DS_FLASH, { labelPeak: "[HOT]" })
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[HOT]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[HOT]", peak: true })
     harness.emitSettings(DEFAULT_SETTINGS)
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
   })
 })
 
@@ -397,7 +398,7 @@ describe("picked model (model.json)", () => {
     expect(harness.badge(undefined)).toBeUndefined()
     writeModelFile([DS_PICK])
     await harness.applyRecentModel()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("clearing model.json restores the server default", async () => {
@@ -406,7 +407,7 @@ describe("picked model (model.json)", () => {
     harness.refresh()
     writeModelFile([DS_PICK])
     await harness.applyRecentModel()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
     writeModelFile(undefined)
     await harness.applyRecentModel()
     expect(harness.badge(undefined)).toBeUndefined()
@@ -419,7 +420,7 @@ describe("picked model (model.json)", () => {
     expect(harness.badge("s1")).toBeUndefined()
     writeModelFile([DS_PICK])
     await harness.applyRecentModel()
-    expect(harness.badge("s1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("s1")).toMatchObject({ label: "[PEAK]", peak: true })
     harness.emit("session.model.selected", {
       sessionID: "s1",
       model: { providerID: "opencode-go", id: "glm-5.3-flash" },
@@ -432,7 +433,7 @@ describe("picked model (model.json)", () => {
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
     harness.emit("session.created", { sessionID: "s9", model: { providerID: "opencode-go", id: "deepseek-v4-flash" } })
-    expect(harness.badge("s9")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("s9")).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("session.deleted clears committed models", async () => {
@@ -440,7 +441,7 @@ describe("picked model (model.json)", () => {
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
     harness.emit("session.created", { sessionID: "s1", model: { providerID: "opencode-go", id: "deepseek-v4-flash" } })
-    expect(harness.badge("s1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("s1")).toMatchObject({ label: "[PEAK]", peak: true })
     harness.emit("session.deleted", { sessionID: "s1" })
     expect(harness.badge("s1")).toBeUndefined()
   })
@@ -451,21 +452,21 @@ describe("session model", () => {
     const harness = await init(GLM, undefined, [{ id: "s1", model: DS_FLASH }])
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge("s1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("s1")).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("falls back to the default model when the session has none", async () => {
     const harness = await init(DS_FLASH, undefined, [{ id: "s1" }])
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge("s1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("s1")).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("follows a model change in the store", async () => {
     const harness = await init(GLM, undefined, [{ id: "s1", model: DS_FLASH }])
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge("s1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("s1")).toMatchObject({ label: "[PEAK]", peak: true })
     harness.setSession({ id: "s1", model: GLM })
     expect(harness.badge("s1")).toBeUndefined()
   })
@@ -495,7 +496,7 @@ describe("subagents", () => {
     )
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge("main1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("main1")).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("running child off-peak -> [OFF-PEAK]", async () => {
@@ -507,7 +508,7 @@ describe("subagents", () => {
     )
     setFake("2026-09-07T12:00:00Z")
     harness.refresh()
-    expect(harness.badge("main1")).toEqual({ label: "[OFF-PEAK]", peak: false })
+    expect(harness.badge("main1")).toMatchObject({ label: "[OFF-PEAK]", peak: false })
   })
 
   test("idle child is ignored", async () => {
@@ -529,7 +530,7 @@ describe("subagents", () => {
     )
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge("main1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("main1")).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("peak child wins over an off-peak main", async () => {
@@ -546,7 +547,7 @@ describe("subagents", () => {
     )
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge("main1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("main1")).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("subagents:false ignores children", async () => {
@@ -570,7 +571,7 @@ describe("subagents", () => {
     )
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge("main1")).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge("main1")).toMatchObject({ label: "[PEAK]", peak: true })
     harness.setRunning("child1", false)
     expect(harness.badge("main1")).toBeUndefined()
   })
@@ -581,14 +582,14 @@ describe("alwaysShow", () => {
     const harness = await init(GLM, { alwaysShow: true })
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[PEAK]", peak: true })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[PEAK]", peak: true })
   })
 
   test("untracked main with alwaysShow:true -> [OFF-PEAK] off-peak", async () => {
     const harness = await init(GLM, { alwaysShow: true })
     setFake("2026-09-07T12:00:00Z")
     harness.refresh()
-    expect(harness.badge(undefined)).toEqual({ label: "[OFF-PEAK]", peak: false })
+    expect(harness.badge(undefined)).toMatchObject({ label: "[OFF-PEAK]", peak: false })
   })
 
   test("alwaysShow:false -> no badge for untracked main", async () => {

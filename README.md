@@ -17,7 +17,8 @@ surfaces; changes apply live.
 - TUI: footer badge for the session (`prompt.footer.status`) and Home
   (`home.footer.status`), plus a `/peak-badge` settings editor.
 - Desktop: header chip for the session (`session.header`), status strip on Home
-  (`window.bottom`) and a **Settings → Peak Badge** page.
+  (`window.bottom`) and a **Settings → Peak Badge** page. Hovering the badge
+  shows when the peak state changes next, in local time.
 - Shared settings: the TUI and Desktop read and write the same server-stored
   object; an edit in either client updates the other.
 - Provider-agnostic; built-in rules cover DeepSeek models.
@@ -68,12 +69,17 @@ footer badge, or the Desktop header chip. To force a state, see
 
 - **Session:** `session.header` chip next to the context indicator. The active
   timeline uses `composer.model()`; a cached hidden timeline uses the committed
-  model. Compact headers show the icon only, with the full label as tooltip. The
-  exact order relative to native header actions is host-controlled; `order` only
-  sorts plugin contributions.
+  model. Compact headers show the icon only. The exact order relative to native
+  header actions is host-controlled; `order` only sorts plugin contributions.
 - **Home / draft:** `window.bottom` strip shown while no session is routed. It
-  uses `client.model.default()`; it may lag behind the Home picker until a session
-  starts.
+  uses `client.model.default()`. The Desktop keeps the Home/draft model choice in
+  local storage that plugins cannot read, so the strip may differ from the picker
+  until the first prompt starts a session; after that, the session chip is
+  authoritative.
+- **Tooltip:** hovering the session chip or Home strip shows the next change in
+  your local clock, for example `Peak until 10:00` or
+  `Off-peak until Mon 01:00`. Without a predictable change it shows just
+  `Peak` / `Off-peak`.
 - The peak state is orange on both surfaces. The shade follows the active
   light/dark theme so the label keeps AA contrast on the default surfaces.
 - The parent session chip aggregates running subagents. A subagent's own header
@@ -171,9 +177,15 @@ override.
 - **TUI model source:** committed session model, plus the uncommitted picker
   selection from `$XDG_STATE_HOME/opencode/model.json`. A committed model wins;
   Home uses the pick, then `client.model.default()`.
+- **Desktop draft model:** not exposed to plugins. Until the first prompt starts
+  a session, the Home strip uses `client.model.default()`, which can differ from
+  the model chosen in the Home/draft picker.
 - **Subagents:** running descendants from `data.session.family()`; peak wins.
   Setting `subagents` to false ignores them; `alwaysShow` only affects the main
   model.
+- **Tooltips:** Desktop only. The next transition is computed from every
+  contributing rule (main model and subagents), so the tooltip can show a time
+  later than one model's own window end.
 - **Peak hours:** UTC defaults are Mon–Fri 01:00–04:00 and 06:00–10:00, weekends
   off-peak. Defaults cover DeepSeek on OpenCode Go, OpenCode Zen and the DeepSeek
   direct API; add rules for any other provider/model.

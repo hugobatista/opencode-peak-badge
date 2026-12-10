@@ -39,6 +39,14 @@ function peakColor(mode: "light" | "dark"): string {
   return mode === "dark" ? PEAK_COLOR_DARK : PEAK_COLOR_LIGHT
 }
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
+
+// 24-hour local time, independent of the app locale: the tooltip text is
+// English on every surface.
+function clockTime(date: Date): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`
+}
+
 function toRef(model: { providerID?: string; id?: string } | null | undefined): ModelRef | undefined {
   return model?.providerID && model.id ? { providerID: model.providerID, id: model.id } : undefined
 }
@@ -162,6 +170,26 @@ export default Plugin.define({
       return state?.peak ? peakColor(ctx.appearance.mode()) : undefined
     }
 
+    // The tooltip says when the badge changes next. The configured windows are
+    // UTC, but the transition is shown in the user's local clock: that is the
+    // time they see and care about. The plugin's UI text is English, so the
+    // weekday is fixed rather than following the app locale. A weekday appears
+    // only when the change is not later the same local day, as in a weekend gap.
+    function tooltipText(state: BadgeState | undefined): string | undefined {
+      if (!state) return undefined
+      const base = state.peak ? "Peak" : "Off-peak"
+      if (state.until === undefined) return base
+      const until = new Date(state.until)
+      const now = new Date(tick())
+      const time = clockTime(until)
+      const sameDay =
+        until.getFullYear() === now.getFullYear() &&
+        until.getMonth() === now.getMonth() &&
+        until.getDate() === now.getDate()
+      if (sameDay) return `${base} until ${time}`
+      return `${base} until ${WEEKDAYS[until.getDay()]} ${time}`
+    }
+
     function sessionMainModel(input: SessionInput): ModelRef | undefined {
       // A cached, hidden timeline has no reliable composer model; use the
       // session's committed model there instead.
@@ -207,20 +235,21 @@ export default Plugin.define({
       return (
         <Show when={badgeText(view())}>
           {(text) => (
-            <span
-              style={{ ...chipStyle, color: badgeColor(view().state) }}
-              title={text()}
-              aria-label={props.input.compact ? text() : undefined}
-            >
-              <Show when={view().state}>
-                {(state) => (
-                  <Show when={state().peak} fallback={<ctx.ui.Icon name="circle-check" size="small" />}>
-                    <ctx.ui.Icon name="warning" size="small" />
-                  </Show>
-                )}
-              </Show>
-              <Show when={!props.input.compact}>{text()}</Show>
-            </span>
+            <ctx.ui.Tooltip value={tooltipText(view().state) ?? text()}>
+              <span
+                style={{ ...chipStyle, color: badgeColor(view().state) }}
+                aria-label={props.input.compact ? text() : undefined}
+              >
+                <Show when={view().state}>
+                  {(state) => (
+                    <Show when={state().peak} fallback={<ctx.ui.Icon name="circle-check" size="small" />}>
+                      <ctx.ui.Icon name="warning" size="small" />
+                    </Show>
+                  )}
+                </Show>
+                <Show when={!props.input.compact}>{text()}</Show>
+              </span>
+            </ctx.ui.Tooltip>
           )}
         </Show>
       )
@@ -243,7 +272,11 @@ export default Plugin.define({
     function HomeBadge() {
       return (
         <Show when={badgeText(homeView())}>
-          {(text) => <span style={{ color: badgeColor(homeView().state) }}>{text()}</span>}
+          {(text) => (
+            <ctx.ui.Tooltip value={tooltipText(homeView().state) ?? text()}>
+              <span style={{ color: badgeColor(homeView().state) }}>{text()}</span>
+            </ctx.ui.Tooltip>
+          )}
         </Show>
       )
     }

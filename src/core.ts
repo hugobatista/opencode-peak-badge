@@ -27,7 +27,12 @@ export type RuleSet = {
   fallback: ResolvedModelRule
 }
 
-export type BadgeState = { label: string; peak: boolean }
+export type BadgeState = {
+  label: string
+  peak: boolean
+  /** Epoch milliseconds of the next peak/off-peak transition, when known. */
+  until?: number
+}
 
 export type ModelRef = { providerID: string; id: string }
 
@@ -227,6 +232,49 @@ export function mergeBadges(states: Array<BadgeState | undefined>): BadgeState |
   return result
 }
 
+export type ClockRule = Pick<ResolvedModelRule, "windows" | "weekdaysOnly">
+
+const MINUTE_MS = 60_000
+// A week of candidates is enough: every rule repeats weekly, and the longest
+// weekdays-only gap (Friday evening to Monday morning) is under three days.
+const CANDIDATE_DAYS = 8
+
+// The aggregate badge is peak when any tracked rule is peak. Its next change
+// therefore happens at a window boundary (or a UTC midnight, when `weekdaysOnly`
+// turns peak off across a weekend or ends an overnight window). Looking only at
+// the earliest or latest per-model boundary would be wrong: one model can leave
+// peak at 04:00 and return at 06:00 while another stays peak until 10:00.
+export function nextBadgeChange(now: Date, rules: readonly ClockRule[]): Date | undefined {
+  if (rules.length === 0) return undefined
+  const start = new Date(Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS)
+  const isPeak = (time: Date) => rules.some((rule) => isPeakUtc(time, rule.windows, rule.weekdaysOnly))
+  const current = isPeak(start)
+
+  const candidates = new Set<number>()
+  const midnight = new Date(start)
+  midnight.setUTCHours(0, 0, 0, 0)
+  for (let day = 0; day < CANDIDATE_DAYS; day++) {
+    const dayStart = Date.UTC(
+      midnight.getUTCFullYear(),
+      midnight.getUTCMonth(),
+      midnight.getUTCDate() + day,
+    )
+    candidates.add(dayStart)
+    for (const rule of rules) {
+      for (const window of rule.windows) {
+        candidates.add(dayStart + window.start * MINUTE_MS)
+        candidates.add(dayStart + window.end * MINUTE_MS)
+      }
+    }
+  }
+
+  const times = [...candidates].filter((time) => time > start.getTime()).sort((a, b) => a - b)
+  for (const time of times) {
+    if (isPeak(new Date(time)) !== current) return new Date(time)
+  }
+  return undefined
+}
+
 // Shared by the TUI and desktop adapters: the main model follows `alwaysShow`;
 // a running subagent only contributes when it matches a configured rule.
 export function badgeForModels(input: {
@@ -238,18 +286,28 @@ export function badgeForModels(input: {
   alwaysShow: boolean
 }): BadgeState | undefined {
   const states: BadgeState[] = []
-  if (input.main) {
-    const rule =
-      matchRule(input.rules, modelKey(input.main.providerID, input.main.id)) ??
-      (input.alwaysShow ? input.rules.fallback : undefined)
+  const used: ClockRule[] = []
+  function add(rule: ResolvedModelRule | undefined): void {
+    if (!rule) return
+    used.push(rule)
     const state = badgeFor(input.now, rule, input.labels)
     if (state) states.push(state)
   }
-  for (const child of input.subagents) {
-    const state = badgeFor(input.now, matchRule(input.rules, modelKey(child.providerID, child.id)), input.labels)
-    if (state) states.push(state)
+
+  if (input.main) {
+    add(
+      matchRule(input.rules, modelKey(input.main.providerID, input.main.id)) ??
+        (input.alwaysShow ? input.rules.fallback : undefined),
+    )
   }
-  return mergeBadges(states)
+  for (const child of input.subagents) {
+    add(matchRule(input.rules, modelKey(child.providerID, child.id)))
+  }
+
+  const merged = mergeBadges(states)
+  if (!merged) return undefined
+  const until = nextBadgeChange(input.now, used)
+  return until ? { ...merged, until: until.getTime() } : merged
 }
 
 // Walks the descendant tree of a session and returns the models of the
