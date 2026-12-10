@@ -115,7 +115,7 @@ the Desktop updates the TUI badge, and a save in the TUI updates the Desktop.
 
 The TUI has no plugin settings page in its native Settings screen; the command
 opens the host's select/prompt/confirm dialogs. Both editors change the same
-object.
+object. Both show the installed plugin version in their **About** entry. When the plugin is disabled, only **General → Enabled** and **About** remain; enable it to edit the other settings.
 
 ![Desktop Settings → Peak Badge page](docs/demo-desktop-settings.png)
 
@@ -123,6 +123,7 @@ object.
 
 | Setting | Default | Description |
 |---|---|---|
+| `enabled` | `true` | Show the badge. Off hides it and stops polling; settings stay available. |
 | `models` | DeepSeek patterns | Rules to track. One entry per row: exact `provider/model`, `re:<regex>`, or a JSON object. Replaces the defaults; an empty list tracks nothing. |
 | `windows` | `[["01:00","04:00"],["06:00","10:00"]]` | Peak windows in UTC. Each is `["HH:MM","HH:MM"]`, half-open; end ≤ start wraps midnight. An empty list means no peak windows. |
 | `weekdaysOnly` | `true` | Weekends are always off-peak. |
@@ -131,10 +132,26 @@ object.
 | `labelOffPeak` | `"[OFF-PEAK]"` | Off-peak label. |
 | `subagents` | `true` | Include running subagent sessions; peak wins. |
 | `alwaysShow` | `false` | Show the main model even without a matching rule, using the top-level windows. |
-| `debug` | `false` | Append the detected `provider/model` to the badge. |
+| `showModel` | `false` | Append the detected `provider/model` to the badge. |
+| `debug` | `false` | Write `[peak-badge]` diagnostic lines to the plugin log file on the server. |
 | `fakeTime` | unset | Fixed ISO timestamp for testing. Empty uses the real clock. |
 
-**Reset to defaults** restores this table for both surfaces.
+**Reset settings** restores this table for both surfaces.
+
+### Debug log
+
+**Debug logging** writes badge resolution, settings changes and errors to a
+per-user file. It never includes prompts, command output, tokens or credentials.
+
+- Linux: `$XDG_STATE_HOME/opencode/peak-badge/debug.log`, falling back to
+  `~/.local/state/opencode/peak-badge/debug.log`.
+- macOS: `~/Library/Application Support/opencode/peak-badge/debug.log`.
+- Windows: `%LOCALAPPDATA%\opencode\peak-badge\debug.log`.
+
+The file is capped at 1 MiB and rotated to `debug.log.1`. The Desktop **Debug**
+section shows its server-side path and can copy, reveal or clear it; the TUI
+dialog shows the same path and can clear it. Errors are written even when debug
+logging is off.
 
 ### Model matching
 
@@ -171,6 +188,13 @@ migration. Re-enter any customization in Settings → Peak Badge or `/peak-badge
 The `fakeTime` option is replaced by the `fakeTime` setting; the
 `OPENCODE_PEAK_HOURS_FAKE_TIME` environment variable remains a TUI-only test
 override.
+
+### Breaking change in 0.7.0
+
+The old `debug` setting (append `provider/model` to the badge) is renamed to
+`showModel`. A stored value is migrated automatically: a settings object without
+`showModel` maps its `debug` flag to `showModel` and starts the new `debug`
+logging setting at `false`.
 
 ## Behavior
 

@@ -80,6 +80,23 @@ describe("sanitizeSettings", () => {
     expect(sanitizeSettings("settings")).toEqual(DEFAULT_SETTINGS)
     expect(sanitizeSettings([])).toEqual(DEFAULT_SETTINGS)
   })
+
+  test("migrates the old debug flag to showModel", () => {
+    const settings = sanitizeSettings({ debug: true })
+    expect(settings.showModel).toBe(true)
+    expect(settings.debug).toBe(false)
+  })
+
+  test("accepts the enabled switch and ignores other values", () => {
+    expect(sanitizeSettings({ enabled: false }).enabled).toBe(false)
+    expect(sanitizeSettings({ enabled: "no" }).enabled).toBe(true)
+  })
+
+  test("keeps showModel and debug when both exist", () => {
+    const settings = sanitizeSettings({ showModel: true, debug: true })
+    expect(settings.showModel).toBe(true)
+    expect(settings.debug).toBe(true)
+  })
 })
 
 describe("model lines", () => {
@@ -180,12 +197,14 @@ describe("field validation", () => {
 describe("resolveSettings", () => {
   test("defaults match the DeepSeek defaults", () => {
     const resolved = resolveSettings(DEFAULT_SETTINGS)
+    expect(resolved.enabled).toBe(true)
     expect(resolved.rules.exact.size).toBe(0)
     expect(resolved.rules.patterns.length).toBe(DEFAULT_MODELS.length)
     expect(resolved.labels).toEqual({ peak: "[PEAK]", offPeak: "[OFF-PEAK]" })
     expect(resolved.pollSeconds).toBe(10)
     expect(resolved.subagents).toBe(true)
     expect(resolved.alwaysShow).toBe(false)
+    expect(resolved.showModel).toBe(false)
     expect(resolved.debug).toBe(false)
     expect(resolved.fakeTime).toBeUndefined()
   })
@@ -205,6 +224,7 @@ describe("resolveSettings", () => {
       pollSeconds: "30",
       subagents: false,
       alwaysShow: true,
+      showModel: true,
       debug: true,
       fakeTime: "2026-09-07T08:30:00Z",
     })
@@ -212,6 +232,7 @@ describe("resolveSettings", () => {
     expect(resolved.pollSeconds).toBe(30)
     expect(resolved.subagents).toBe(false)
     expect(resolved.alwaysShow).toBe(true)
+    expect(resolved.showModel).toBe(true)
     expect(resolved.debug).toBe(true)
     expect(resolved.fakeTime).toBe("2026-09-07T08:30:00Z")
   })

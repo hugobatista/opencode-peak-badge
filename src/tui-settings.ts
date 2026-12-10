@@ -1,5 +1,7 @@
 import type { Context } from "@opencode/plugin/tui/context"
 import type { WindowSpec } from "./core"
+import { formatBytes, type DebugInfo } from "./debug-client"
+import { PLUGIN_VERSION } from "./version"
 import {
   formatModels,
   formatWindows,
@@ -16,9 +18,12 @@ export type SettingsDialogState = {
   readonly settings: () => PeakBadgeSettings
   save(next: PeakBadgeSettings): Promise<void>
   reset(): Promise<void>
+  readonly debugInfo: () => DebugInfo | undefined
+  clearDebug(): Promise<void>
 }
 
 type MainChoice =
+  | "enabled"
   | "windows"
   | "models"
   | "weekdaysOnly"
@@ -26,7 +31,10 @@ type MainChoice =
   | "alwaysShow"
   | "labelPeak"
   | "labelOffPeak"
+  | "showModel"
   | "debug"
+  | "debugInfo"
+  | "debugClear"
   | "pollSeconds"
   | "fakeTime"
   | "reset"
@@ -47,10 +55,34 @@ const MODEL_HELP =
 export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogState): Promise<void> {
   for (;;) {
     const current = state.settings()
+    if (!current.enabled) {
+      const choice = await ctx.ui.dialog.select<"enabled" | "done">({
+        title: "Peak Badge settings",
+        options: [
+          { title: "Enabled", value: "enabled", description: "off", category: "General" },
+          {
+            title: "Version",
+            value: "done",
+            description: `v${PLUGIN_VERSION}`,
+            category: "About",
+            disabled: true,
+          },
+          { title: "Done", value: "done", category: "Actions" },
+        ],
+      })
+      if (choice === "enabled") await state.save({ ...current, enabled: true })
+      return
+    }
     const choice = await ctx.ui.dialog.select<MainChoice>({
       title: "Peak Badge settings",
       placeholder: "Filter settings",
       options: [
+        {
+          title: "Enabled",
+          value: "enabled",
+          description: onOff(current.enabled),
+          category: "General",
+        },
         {
           title: "Peak windows",
           value: "windows",
@@ -94,9 +126,9 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
           category: "Badge",
         },
         {
-          title: "Debug",
-          value: "debug",
-          description: onOff(current.debug),
+          title: "Show model in badge",
+          value: "showModel",
+          description: onOff(current.showModel),
           category: "Badge",
         },
         {
@@ -112,10 +144,38 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
           category: "Advanced",
         },
         {
-          title: "Reset to defaults",
+          title: "Debug logging",
+          value: "debug",
+          description: onOff(current.debug),
+          category: "Debug",
+        },
+        {
+          title: "Log file",
+          value: "debugInfo",
+          description: state.debugInfo() === undefined
+            ? "loading…"
+            : `${state.debugInfo()!.path} · ${formatBytes(state.debugInfo()!.bytes)}`,
+          category: "Debug",
+          disabled: true,
+        },
+        {
+          title: "Clear debug log",
+          value: "debugClear",
+          description: "Remove the current debug log file",
+          category: "Debug",
+        },
+        {
+          title: "Reset settings",
           value: "reset",
           description: "Restore the built-in settings",
           category: "Reset",
+        },
+        {
+          title: "Version",
+          value: "done",
+          description: `v${PLUGIN_VERSION}`,
+          category: "About",
+          disabled: true,
         },
         { title: "Done", value: "done", category: "Actions" },
       ],
@@ -129,11 +189,24 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
       case "models":
         await editModels(ctx, state)
         break
+      case "enabled":
       case "weekdaysOnly":
       case "subagents":
       case "alwaysShow":
+      case "showModel":
       case "debug":
-        await toggle(ctx, state, choice)
+        await toggle(state, choice)
+        break
+      case "debugInfo":
+        const info = state.debugInfo()
+        await ctx.ui.dialog.alert({
+          title: "Debug log",
+          message: info === undefined ? "The log is not available yet." : `${info.path} · ${formatBytes(info.bytes)}`,
+        })
+        break
+      case "debugClear":
+        await state.clearDebug()
+        ctx.ui.toast.show({ message: "Debug log cleared", variant: "success" })
         break
       case "labelPeak":
       case "labelOffPeak":
@@ -158,10 +231,10 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
   }
 }
 
-type BooleanKey = "weekdaysOnly" | "subagents" | "alwaysShow" | "debug"
+type BooleanKey = "enabled" | "weekdaysOnly" | "subagents" | "alwaysShow" | "showModel" | "debug"
 type TextKey = "labelPeak" | "labelOffPeak" | "pollSeconds" | "fakeTime"
 
-async function toggle(ctx: Context, state: SettingsDialogState, key: BooleanKey): Promise<void> {
+async function toggle(state: SettingsDialogState, key: BooleanKey): Promise<void> {
   const current = state.settings()
   const next = { ...current }
   next[key] = !current[key]
@@ -405,7 +478,7 @@ async function removeModel(ctx: Context, state: SettingsDialogState): Promise<vo
 
 async function reset(ctx: Context, state: SettingsDialogState): Promise<void> {
   const confirmed = await ctx.ui.dialog.confirm({
-    title: "Reset Peak Badge settings",
+    title: "Reset settings?",
     message: "Restore the built-in peak windows, models, labels and flags?",
     label: { confirm: "Reset", cancel: "Cancel" },
   })

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import type { Context } from "@opencode/plugin/tui/context"
+import type { DebugInfo } from "../src/debug-client"
 import { sanitizeSettings, type PeakBadgeSettings } from "../src/settings"
 import { openPeakBadgeSettings, type SettingsDialogState } from "../src/tui-settings"
+import { PLUGIN_VERSION } from "../src/version"
 
 type Responses = {
   selects: Array<string | number | undefined>
@@ -14,6 +16,9 @@ function harness(settings: Partial<PeakBadgeSettings> = {}) {
   const saves: PeakBadgeSettings[] = []
   const alerts: unknown[] = []
   const responses: Responses = { selects: [], prompts: [], confirms: [] }
+  const menus: unknown[][] = []
+  let cleared = 0
+  const debugInfo: DebugInfo = { path: "/tmp/peak-badge/debug.log", bytes: 2048 }
 
   const state: SettingsDialogState = {
     settings: () => current,
@@ -24,22 +29,32 @@ function harness(settings: Partial<PeakBadgeSettings> = {}) {
     reset: async () => {
       current = sanitizeSettings(undefined)
     },
+    debugInfo: () => debugInfo,
+    clearDebug: async () => {
+      cleared += 1
+    },
   }
 
   const ctx = {
     ui: {
       dialog: {
-        select: async () => responses.selects.shift() as never,
+        select: async (options: { options: unknown[] }) => {
+          menus.push(options.options)
+          return responses.selects.shift() as never
+        },
         prompt: async () => responses.prompts.shift(),
         confirm: async () => responses.confirms.shift(),
         alert: async (options: unknown) => {
           alerts.push(options)
         },
       },
+      toast: {
+        show: () => {},
+      },
     },
   } as unknown as Context
 
-  return { ctx, state, responses, saves, alerts, current: () => current }
+  return { ctx, state, responses, saves, alerts, menus, cleared: () => cleared, current: () => current }
 }
 
 describe("TUI settings dialog", () => {
@@ -121,5 +136,48 @@ describe("TUI settings dialog", () => {
     h.responses.confirms.push(false)
     await openPeakBadgeSettings(h.ctx, h.state)
     expect(h.current().labelPeak).toBe("[HOT]")
+  })
+
+  test("shows the installed version", async () => {
+    const h = harness()
+    h.responses.selects.push("done")
+    await openPeakBadgeSettings(h.ctx, h.state)
+    const menu = h.menus[0] as Array<{ title?: string; description?: string; disabled?: boolean }>
+    const version = menu.find((option) => option.title === "Version")
+    expect(version?.description).toBe(`v${PLUGIN_VERSION}`)
+    expect(version?.disabled).toBe(true)
+  })
+
+  test("shows only Enabled and About when disabled", async () => {
+    const h = harness({ enabled: false })
+    h.responses.selects.push("done")
+    await openPeakBadgeSettings(h.ctx, h.state)
+    const menu = h.menus[0] as Array<{ title?: string; disabled?: boolean }>
+    expect(menu.map((option) => option.title)).toEqual(["Enabled", "Version", "Done"])
+    expect(menu.find((option) => option.title === "Version")?.disabled).toBe(true)
+  })
+
+  test("toggles the master switch", async () => {
+    const h = harness()
+    h.responses.selects.push("enabled", "done")
+    await openPeakBadgeSettings(h.ctx, h.state)
+    expect(h.current().enabled).toBe(false)
+    expect(h.saves).toHaveLength(1)
+  })
+
+  test("toggles showModel and debug independently", async () => {
+    const h = harness()
+    h.responses.selects.push("showModel", "debug", "done")
+    await openPeakBadgeSettings(h.ctx, h.state)
+    expect(h.current().showModel).toBe(true)
+    expect(h.current().debug).toBe(true)
+    expect(h.saves).toHaveLength(2)
+  })
+
+  test("clears the debug log", async () => {
+    const h = harness()
+    h.responses.selects.push("debugClear", "done")
+    await openPeakBadgeSettings(h.ctx, h.state)
+    expect(h.cleared()).toBe(1)
   })
 })

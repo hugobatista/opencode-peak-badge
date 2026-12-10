@@ -118,5 +118,8 @@ jobs:
       - name: Run tests
         run: bun test
 
+      - name: Check the package
+        run: bun run check:package
+
       - name: Check the package tarball
         run: bun run check:tarball

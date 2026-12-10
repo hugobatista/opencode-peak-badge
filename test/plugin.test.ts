@@ -471,15 +471,15 @@ describe("session model", () => {
     expect(harness.badge("s1")).toBeUndefined()
   })
 
-  test("debug: true shows the model key alongside the label", async () => {
-    const harness = await init(DS_FLASH, { debug: true }, [{ id: "s1", model: DS_FLASH }])
+  test("showModel: true shows the model key alongside the label", async () => {
+    const harness = await init(DS_FLASH, { showModel: true }, [{ id: "s1", model: DS_FLASH }])
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
     expect(harness.badgeText("s1")).toBe("[PEAK] opencode-go/deepseek-v4-flash")
   })
 
-  test("debug: true shows only the model key when no rule matches", async () => {
-    const harness = await init(GLM, { debug: true }, [{ id: "s1", model: GLM }])
+  test("showModel: true shows only the model key when no rule matches", async () => {
+    const harness = await init(GLM, { showModel: true }, [{ id: "s1", model: GLM }])
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
     expect(harness.badgeText("s1")).toBe("opencode-go/glm-5.3-flash")

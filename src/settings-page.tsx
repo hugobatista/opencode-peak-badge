@@ -1,6 +1,9 @@
-import { Index, Show, type Accessor } from "solid-js"
+import { Index, Show, createSignal, type Accessor } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { WindowSpec } from "./core"
+import { createDebugClient, type DebugInfo } from "./debug-client"
+import { DebugSection } from "./debug-section"
+import { PLUGIN_VERSION } from "./version"
 import {
   isHHMM,
   isValidFakeTime,
@@ -21,12 +24,26 @@ type UpdateSettings = (mutate: (next: PeakBadgeSettings) => void) => void
 
 /** Settings → Peak Badge. The TUI edits the same shared server settings. */
 export function PeakBadgeSettingsPage(props: PeakBadgeSettingsPageProps) {
-  const ui = usePlugin().ui
+  const plugin = usePlugin()
+  const ui = plugin.ui
+  const debug = createDebugClient(() => plugin.client)
+  const [debugInfo, setDebugInfo] = createSignal<DebugInfo>()
+  void debug.info().then(setDebugInfo)
 
   function update(mutate: (next: PeakBadgeSettings) => void) {
     const next = { ...props.settings() }
     mutate(next)
     props.save(next)
+  }
+
+  async function reset() {
+    const confirmed = await plugin.dialogs.confirm({
+      title: "Reset settings?",
+      description: "Restore the built-in settings. No data is stored for this plugin.",
+      confirm: "Reset",
+      danger: true,
+    })
+    if (confirmed) props.reset()
   }
 
   function patchWindow(index: number, edge: 0 | 1, value: string) {
@@ -72,9 +89,29 @@ export function PeakBadgeSettingsPage(props: PeakBadgeSettingsPageProps) {
   return (
     <ui.SettingsLayout
       title="Peak Badge"
-      description="Shared with the TUI. Settings are stored on this server and apply live."
+      description="Settings are stored on the server and shared by the TUI and Desktop. Changes apply live."
     >
       <ConnectionSection error={props.error} refresh={props.refresh} />
+      <ui.SettingsSection title="General">
+        <ui.SettingsRow
+          id="peak-badge-enabled"
+          title="Enabled"
+          description="Show the badge. Off hides it and stops polling; the settings stay available."
+        >
+          <ui.Switch
+            label="Enabled"
+            hideLabel
+            checked={props.settings().enabled}
+            onChange={(enabled) =>
+              update((next) => {
+                next.enabled = enabled
+              })
+            }
+          />
+        </ui.SettingsRow>
+      </ui.SettingsSection>
+      <Show when={props.settings().enabled}>
+        <>
       <PeakHoursSection
         settings={props.settings}
         update={update}
@@ -92,7 +129,23 @@ export function PeakBadgeSettingsPage(props: PeakBadgeSettingsPageProps) {
       <BadgeSection settings={props.settings} update={update} />
       <RefreshSection settings={props.settings} update={update} />
       <AdvancedSection settings={props.settings} update={update} />
-      <ResetSection reset={props.reset} />
+      <DebugSection
+        debug={() => props.settings().debug}
+        onToggle={(enabled) =>
+          update((next) => {
+            next.debug = enabled
+          })
+        }
+        info={debugInfo}
+        onClear={async () => {
+          await debug.clear()
+          setDebugInfo(await debug.info())
+        }}
+      />
+      <ResetSection reset={reset} />
+        </>
+      </Show>
+      <AboutSection />
     </ui.SettingsLayout>
   )
 }
@@ -103,7 +156,7 @@ function ConnectionSection(props: { readonly error: Accessor<string | undefined>
     <Show when={props.error()}>
       {(message) => (
         <ui.SettingsSection title="Connection">
-          <ui.SettingsRow title="Shared settings unavailable" description={message()}>
+          <ui.SettingsRow title="Server unavailable" description={message()}>
             <ui.Button size="small" onClick={props.refresh}>
               Retry
             </ui.Button>
@@ -294,14 +347,18 @@ function BadgeSection(props: { readonly settings: Accessor<PeakBadgeSettings>; r
           />
         </div>
       </ui.SettingsRow>
-      <ui.SettingsRow id="peak-badge-debug" title="Debug" description="Append provider/model to the badge.">
+      <ui.SettingsRow
+        id="peak-badge-show-model"
+        title="Show model in badge"
+        description="Append the detected provider/model to the badge."
+      >
         <ui.Switch
-          label="Debug"
+          label="Show model in badge"
           hideLabel
-          checked={props.settings().debug}
+          checked={props.settings().showModel}
           onChange={(checked) =>
             props.update((next) => {
-              next.debug = checked
+              next.showModel = checked
             })
           }
         />
@@ -369,12 +426,27 @@ function ResetSection(props: { readonly reset: () => void }) {
     <ui.SettingsSection title="Reset">
       <ui.SettingsRow
         id="peak-badge-reset"
-        title="Reset to defaults"
-        description="Restore the built-in peak windows, models, labels and flags for both the TUI and Desktop."
+        title="Reset settings"
+        description="Restore the built-in settings for both the TUI and Desktop."
       >
         <ui.Button size="small" onClick={props.reset}>
           Reset
         </ui.Button>
+      </ui.SettingsRow>
+    </ui.SettingsSection>
+  )
+}
+
+function AboutSection() {
+  const ui = usePlugin().ui
+  return (
+    <ui.SettingsSection title="About">
+      <ui.SettingsRow
+        id="peak-badge-version"
+        title="Version"
+        description="Installed Peak Badge plugin version."
+      >
+        <span>{`v${PLUGIN_VERSION}`}</span>
       </ui.SettingsRow>
     </ui.SettingsSection>
   )

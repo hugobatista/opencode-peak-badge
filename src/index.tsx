@@ -15,6 +15,7 @@ import {
 } from "./core"
 import { createSettingsSync } from "./settings-client"
 import { resolveSettings, sanitizeSettings, type PeakBadgeSettings } from "./settings"
+import { createDebugClient, type DebugInfo } from "./debug-client"
 import { openPeakBadgeSettings, type SettingsDialogState } from "./tui-settings"
 
 type BadgeView = { state: BadgeState | undefined; model: ModelRef | undefined }
@@ -66,6 +67,12 @@ export default Plugin.define({
 
     sync.connect()
 
+    const debug = createDebugClient(() => ctx.client)
+    let debugInfo: DebugInfo | undefined
+    void debug.info().then((info) => {
+      debugInfo = info
+    })
+
     const refreshSettings = () => sync.refresh()
 
     async function saveSettings(next: PeakBadgeSettings): Promise<void> {
@@ -90,6 +97,8 @@ export default Plugin.define({
       settings,
       save: saveSettings,
       reset: resetSettings,
+      debugInfo: () => debugInfo,
+      clearDebug: () => debug.clear(),
     }
 
     // `mode: "global"` is required for palette and slash commands; the default
@@ -269,7 +278,8 @@ export default Plugin.define({
     }
 
     function badgeText(view: BadgeView): string {
-      const model = resolved().debug && view.model ? `${view.model.providerID}/${view.model.id}` : ""
+      if (!resolved().enabled) return ""
+      const model = resolved().showModel && view.model ? `${view.model.providerID}/${view.model.id}` : ""
       return [view.state?.label ?? "", model].filter(Boolean).join(" ")
     }
 
@@ -320,6 +330,7 @@ export default Plugin.define({
         setTick(now().getTime())
         clearInterval(pollTimer)
         pollTimer = setInterval(() => {
+          if (!resolved().enabled) return
           setTick(now().getTime())
           // Safety net in case a filesystem event is missed.
           void applyRecentModel()

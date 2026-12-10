@@ -7,6 +7,7 @@ import { Rpc } from "@opencode/plugin/rpc"
 const Settings = {
   type: "object",
   properties: {
+    enabled: { type: "boolean" },
     models: { type: "array", items: { type: "string" } },
     windows: {
       type: "array",
@@ -23,6 +24,7 @@ const Settings = {
     labelOffPeak: { type: "string" },
     subagents: { type: "boolean" },
     alwaysShow: { type: "boolean" },
+    showModel: { type: "boolean" },
     debug: { type: "boolean" },
     fakeTime: { type: "string" },
   },

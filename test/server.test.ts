@@ -28,7 +28,7 @@ describe("server settings RPC", () => {
   test("get, set and reset share one stored object and emit updates", async () => {
     let stored: unknown
     let emitted: { name: string; data: unknown } | undefined
-    let handlers: { get: Handler; set: Handler; reset: Handler } | undefined
+    const registrations = new Map<string, { get: Handler; set: Handler; reset: Handler }>()
 
     const ctx = {
       storage: {
@@ -41,8 +41,8 @@ describe("server settings RPC", () => {
         },
       },
       rpc: {
-        register: async (_definition: unknown, value: unknown) => {
-          handlers = value as { get: Handler; set: Handler; reset: Handler }
+        register: async (definition: { id: string }, value: unknown) => {
+          registrations.set(definition.id, value as { get: Handler; set: Handler; reset: Handler })
           return {
             events: {
               emit: async (name: string, data: unknown) => {
@@ -55,6 +55,7 @@ describe("server settings RPC", () => {
     }
 
     await mod.default.setup(ctx as never)
+    const handlers = registrations.get("peak-badge.settings")
     expect(handlers).toBeDefined()
 
     expect(await handlers!.get({})).toEqual({ settings: DEFAULT_SETTINGS })

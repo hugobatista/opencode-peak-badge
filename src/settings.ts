@@ -17,6 +17,7 @@ import {
  * same reason; resolveSettings normalizes them for the badge.
  */
 export type PeakBadgeSettings = {
+  enabled: boolean
   models: string[]
   windows: WindowSpec[]
   weekdaysOnly: boolean
@@ -25,17 +26,22 @@ export type PeakBadgeSettings = {
   labelOffPeak: string
   subagents: boolean
   alwaysShow: boolean
+  /** Append the detected provider/model to the badge. */
+  showModel: boolean
+  /** Write `[peak-badge]` diagnostic lines to the server log file. */
   debug: boolean
   fakeTime: string
 }
 
 /** The normalized values a badge needs, derived from PeakBadgeSettings. */
 export type ResolvedSettings = {
+  enabled: boolean
   rules: RuleSet
   labels: { peak: string; offPeak: string }
   pollSeconds: number
   subagents: boolean
   alwaysShow: boolean
+  showModel: boolean
   debug: boolean
   fakeTime: string | undefined
 }
@@ -43,6 +49,7 @@ export type ResolvedSettings = {
 export const DEFAULT_POLL_SECONDS = 10
 
 export const DEFAULT_SETTINGS: PeakBadgeSettings = {
+  enabled: true,
   models: modelLines(DEFAULT_MODELS),
   windows: DEFAULT_WINDOWS.map(([start, end]): WindowSpec => [start, end]),
   weekdaysOnly: true,
@@ -51,6 +58,7 @@ export const DEFAULT_SETTINGS: PeakBadgeSettings = {
   labelOffPeak: "[OFF-PEAK]",
   subagents: true,
   alwaysShow: false,
+  showModel: false,
   debug: false,
   fakeTime: "",
 }
@@ -88,6 +96,7 @@ export function sanitizeSettings(value: unknown): PeakBadgeSettings {
   const next = defaultSettings()
   if (!isRecord(value)) return next
 
+  if (typeof value.enabled === "boolean") next.enabled = value.enabled
   if (Array.isArray(value.models) && value.models.every((entry) => typeof entry === "string")) {
     next.models = [...value.models]
   }
@@ -100,7 +109,14 @@ export function sanitizeSettings(value: unknown): PeakBadgeSettings {
   if (typeof value.labelOffPeak === "string") next.labelOffPeak = value.labelOffPeak
   if (typeof value.subagents === "boolean") next.subagents = value.subagents
   if (typeof value.alwaysShow === "boolean") next.alwaysShow = value.alwaysShow
-  if (typeof value.debug === "boolean") next.debug = value.debug
+  // Before 0.7.0 `debug` meant "show the model in the badge"; the new `debug`
+  // is logging. A stored object without `showModel` is the old shape.
+  if (typeof value.showModel === "boolean") {
+    next.showModel = value.showModel
+    if (typeof value.debug === "boolean") next.debug = value.debug
+  } else if (typeof value.debug === "boolean") {
+    next.showModel = value.debug
+  }
   if (typeof value.fakeTime === "string") next.fakeTime = value.fakeTime
 
   return next
@@ -115,6 +131,7 @@ export function settingsFromEnvelope(value: unknown): PeakBadgeSettings {
 export function resolveSettings(settings: PeakBadgeSettings): ResolvedSettings {
   const poll = Number(settings.pollSeconds)
   return {
+    enabled: settings.enabled,
     rules: resolveRules({
       models: parseModelLines(settings.models),
       windows: settings.windows,
@@ -124,6 +141,7 @@ export function resolveSettings(settings: PeakBadgeSettings): ResolvedSettings {
     pollSeconds: Number.isFinite(poll) && poll >= 1 ? poll : DEFAULT_POLL_SECONDS,
     subagents: settings.subagents,
     alwaysShow: settings.alwaysShow,
+    showModel: settings.showModel,
     debug: settings.debug,
     fakeTime: settings.fakeTime.trim() || undefined,
   }

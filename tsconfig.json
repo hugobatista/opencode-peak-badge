@@ -3,6 +3,7 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "lib": ["ESNext"],
     "jsx": "react-jsx",
     "jsxImportSource": "@opentui/solid",
@@ -14,5 +15,5 @@
     "types": ["node", "bun"]
   },
   "include": ["src", "test", "tui.tsx", "vite.config.ts"],
-  "exclude": ["src/gui.tsx", "src/settings-page.tsx"]
+  "exclude": ["src/gui.tsx", "src/settings-page.tsx", "src/debug-section.tsx"]
 }

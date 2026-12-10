@@ -1,4 +1,6 @@
 import { Plugin } from "@opencode/plugin"
+import { PeakBadgeDebugRpc } from "./debug-rpc"
+import { clearDebug, debugPath, debugSize, writeDebug } from "./debug"
 import { PeakBadgeSettingsRpc } from "./rpc"
 import { sanitizeSettings, settingsFromEnvelope, type PeakBadgeSettings } from "./settings"
 
@@ -8,27 +10,73 @@ import { sanitizeSettings, settingsFromEnvelope, type PeakBadgeSettings } from "
 export default Plugin.define({
   id: "peak-badge",
   async setup(ctx) {
+    // Normalize the stored shape once: an older settings object used `debug`
+    // for the badge's model display, which is now `showModel`.
+    const stored = await ctx.storage.get("settings")
+    let settings = sanitizeSettings(stored)
+    if (stored !== undefined && JSON.stringify(stored) !== JSON.stringify(settings)) {
+      await ctx.storage.set("settings", settings)
+    }
+
+    function debugLog(message: string, value?: Record<string, unknown>): void {
+      if (!settings.debug) return
+      let details: string | undefined
+      if (value !== undefined) {
+        try {
+          details = JSON.stringify(value)
+        } catch {
+          details = "[unserializable details]"
+        }
+      }
+      writeDebug("debug", message, details)
+    }
+
     // The registration is needed to emit, but the handlers are built before it
     // exists. Calls cannot arrive until register resolves, so a late binding is
     // safe and avoids returning the settings without notifying other clients.
     let notify: ((settings: PeakBadgeSettings) => Promise<void>) | undefined
 
     const registration = await ctx.rpc.register(PeakBadgeSettingsRpc, {
-      get: async () => ({ settings: sanitizeSettings(await ctx.storage.get("settings")) }),
+      get: async () => ({ settings }),
       set: async (input) => {
-        const settings = sanitizeSettings(settingsFromEnvelope(input))
-        await ctx.storage.set("settings", settings)
-        await notify?.(settings)
-        return { settings }
+        const saved = sanitizeSettings(settingsFromEnvelope(input))
+        settings = saved
+        await ctx.storage.set("settings", saved)
+        await notify?.(saved)
+        debugLog("settings saved", {
+          models: saved.models.length,
+          windows: saved.windows.length,
+          showModel: saved.showModel,
+        })
+        return { settings: saved }
       },
       reset: async () => {
         await ctx.storage.remove("settings")
-        const settings = sanitizeSettings(undefined)
-        await notify?.(settings)
-        return { settings }
+        const saved = sanitizeSettings(undefined)
+        settings = saved
+        await notify?.(saved)
+        debugLog("settings reset")
+        return { settings: saved }
       },
     })
 
-    notify = (settings) => registration.events.emit("updated", { settings })
+    notify = (next) => registration.events.emit("updated", { settings: next })
+
+    await ctx.rpc.register(PeakBadgeDebugRpc, {
+      info: async () => ({ path: debugPath(), bytes: debugSize() }),
+      write: async (input) => {
+        const value = input as { level?: unknown; message?: unknown; details?: unknown }
+        if (value.level === "debug" || value.level === "warn" || value.level === "error") {
+          if (typeof value.message === "string") {
+            writeDebug(value.level, value.message, typeof value.details === "string" ? value.details : undefined)
+          }
+        }
+        return {}
+      },
+      clear: async () => {
+        clearDebug()
+        return {}
+      },
+    })
   },
 })
