@@ -77,9 +77,10 @@ describe("TUI settings dialog", () => {
 
   test("toggles showCountdown", async () => {
     const h = harness()
+    expect(h.current().showCountdown).toBe(false)
     h.responses.selects.push("showCountdown", "done")
     await openPeakBadgeSettings(h.ctx, h.state)
-    expect(h.current().showCountdown).toBe(false)
+    expect(h.current().showCountdown).toBe(true)
     expect(h.saves).toHaveLength(1)
   })
 

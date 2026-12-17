@@ -62,7 +62,7 @@ export const DEFAULT_SETTINGS: PeakBadgeSettings = {
   subagents: true,
   alwaysShow: false,
   showModel: false,
-  showCountdown: true,
+  showCountdown: false,
   debug: false,
   fakeTime: "",
 }

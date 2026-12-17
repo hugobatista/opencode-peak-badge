@@ -23,8 +23,9 @@ surfaces; changes apply live.
   object; an edit in either client updates the other.
 - Provider-agnostic; built-in rules cover DeepSeek models.
 - Tracks running subagent sessions; if any is peak, the parent shows `[PEAK]`.
-- Timeline countdown in the badge (e.g. `[PEAK] 2h15`) to the next state change;
-  can be turned off with `showCountdown`.
+- Optional countdown suffix in the badge (e.g. `[PEAK] 2h15`) showing the time
+  remaining until the next peak/off-peak change. Off by default; enable
+  `showCountdown` in Settings or `/peak-badge`.
 - Configurable models, UTC windows, labels, polling and fallback (`alwaysShow`).
 
 ## Requirements
@@ -135,7 +136,7 @@ object. Both show the installed plugin version in their **About** entry. When th
 | `subagents` | `true` | Include running subagent sessions; peak wins. |
 | `alwaysShow` | `false` | Show the main model even without a matching rule, using the top-level windows. |
 | `showModel` | `false` | Append the detected `provider/model` to the badge. |
-| `showCountdown` | `true` | Append the time until the next peak/off-peak change to the badge (e.g. `2h15`). |
+| `showCountdown` | `false` | Append the time remaining until the next peak/off-peak change to the badge (e.g. `2h15`). Off by default. |
 | `debug` | `false` | Write `[peak-badge]` diagnostic lines to the plugin log file on the server. |
 | `fakeTime` | unset | Fixed ISO timestamp for testing. Empty uses the real clock. |
 
@@ -210,11 +211,15 @@ logging setting at `false`.
 - **Subagents:** running descendants from `data.session.family()`; peak wins.
   Setting `subagents` to false ignores them; `alwaysShow` only affects the main
   model.
-- **Countdown:** both surfaces append the time until the next transition to
-  the badge (`<1m`, `45m`, `2h15`, `1d 4h`). It follows the same contributing
+- **Countdown:** optional suffix showing the time remaining until the next
+  peak/off-peak transition, e.g. `[PEAK] 2h15` means peak ends in 2 hours
+  15 minutes and `[OFF-PEAK] 45m` means peak starts in 45 minutes. The TUI has
+  no tooltip, so this suffix is how TUI users can see the remaining time. It is
+  **off by default**; enable **Show countdown in badge** in Desktop Settings →
+  Peak Badge or TUI `/peak-badge`. Formats are `<1m`, `45m`, `2h15`, and
+  `1d 4h` (minutes are dropped once days show). It follows the same contributing
   rules as the tooltip, refreshes on `pollSeconds`, and is omitted when there is
-  no predictable change (for example `windows: []`). Turn it off in Settings or
-  `/peak-badge`.
+  no predictable change (for example `windows: []`).
 - **Tooltips:** Desktop only. The next transition is computed from every
   contributing rule (main model and subagents), so the tooltip can show a time
   later than one model's own window end.

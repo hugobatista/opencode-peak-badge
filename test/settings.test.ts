@@ -92,10 +92,10 @@ describe("sanitizeSettings", () => {
     expect(sanitizeSettings({ enabled: "no" }).enabled).toBe(true)
   })
 
-  test("keeps showCountdown when valid and defaults it to true", () => {
-    expect(sanitizeSettings({ showCountdown: false }).showCountdown).toBe(false)
-    expect(sanitizeSettings({ showCountdown: "no" }).showCountdown).toBe(true)
-    expect(sanitizeSettings({}).showCountdown).toBe(true)
+  test("keeps showCountdown when valid and defaults it to false", () => {
+    expect(sanitizeSettings({ showCountdown: true }).showCountdown).toBe(true)
+    expect(sanitizeSettings({ showCountdown: "yes" }).showCountdown).toBe(false)
+    expect(sanitizeSettings({}).showCountdown).toBe(false)
   })
 
   test("keeps showModel and debug when both exist", () => {
@@ -211,7 +211,7 @@ describe("resolveSettings", () => {
     expect(resolved.subagents).toBe(true)
     expect(resolved.alwaysShow).toBe(false)
     expect(resolved.showModel).toBe(false)
-    expect(resolved.showCountdown).toBe(true)
+    expect(resolved.showCountdown).toBe(false)
     expect(resolved.debug).toBe(false)
     expect(resolved.fakeTime).toBeUndefined()
   })
@@ -232,7 +232,7 @@ describe("resolveSettings", () => {
       subagents: false,
       alwaysShow: true,
       showModel: true,
-      showCountdown: false,
+      showCountdown: true,
       debug: true,
       fakeTime: "2026-09-07T08:30:00Z",
     })
@@ -241,7 +241,7 @@ describe("resolveSettings", () => {
     expect(resolved.subagents).toBe(false)
     expect(resolved.alwaysShow).toBe(true)
     expect(resolved.showModel).toBe(true)
-    expect(resolved.showCountdown).toBe(false)
+    expect(resolved.showCountdown).toBe(true)
     expect(resolved.debug).toBe(true)
     expect(resolved.fakeTime).toBe("2026-09-07T08:30:00Z")
   })
