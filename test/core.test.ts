@@ -414,6 +414,7 @@ describe("formatCountdown", () => {
     expect(after(135)).toBe("2h15")
     expect(after(120, 59)).toBe("2h")
     expect(after(150)).toBe("2h30")
+    expect(after(125)).toBe("2h05")
     expect(after(23 * 60 + 59)).toBe("23h59")
   })
   test("days drop minutes", () => {

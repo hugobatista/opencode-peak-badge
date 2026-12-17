@@ -47,6 +47,7 @@ export default Plugin.define({
           models: saved.models.length,
           windows: saved.windows.length,
           showModel: saved.showModel,
+          showCountdown: saved.showCountdown,
         })
         return { settings: saved }
       },

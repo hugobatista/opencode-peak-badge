@@ -505,6 +505,24 @@ describe("session model", () => {
     expect(harness.badgeText("s1")).toBe("[PEAK]")
   })
 
+  test("updated showCountdown setting changes the badge live", async () => {
+    const harness = await init(DS_FLASH, undefined, [{ id: "s1", model: DS_FLASH }])
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
+    expect(harness.badgeText("s1")).toBe("[PEAK] 1h30")
+    harness.emitSettings({ ...DEFAULT_SETTINGS, showCountdown: false })
+    expect(harness.badgeText("s1")).toBe("[PEAK]")
+    harness.emitSettings({ ...DEFAULT_SETTINGS, showCountdown: true })
+    expect(harness.badgeText("s1")).toBe("[PEAK] 1h30")
+  })
+
+  test("home badge includes the countdown", async () => {
+    const harness = await init(DS_FLASH)
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
+    expect(harness.badgeText(undefined)).toBe("[PEAK] 1h30")
+  })
+
   test("countdown follows custom labels and is omitted without a transition", async () => {
     const custom = await init(DS_FLASH, { labelPeak: "[HOT]" }, [{ id: "s1", model: DS_FLASH }])
     setFake("2026-09-07T08:30:00Z")
