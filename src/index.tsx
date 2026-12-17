@@ -8,6 +8,7 @@ import { join } from "node:path"
 import { createEffect, createMemo, createRoot, createSignal, onCleanup } from "solid-js"
 import {
   badgeForModels,
+  badgeLabel,
   currentNow,
   runningSubagentRefs,
   type BadgeState,
@@ -278,9 +279,10 @@ export default Plugin.define({
     }
 
     function badgeText(view: BadgeView): string {
-      if (!resolved().enabled) return ""
-      const model = resolved().showModel && view.model ? `${view.model.providerID}/${view.model.id}` : ""
-      return [view.state?.label ?? "", model].filter(Boolean).join(" ")
+      const current = resolved()
+      if (!current.enabled) return ""
+      const model = current.showModel && view.model ? `${view.model.providerID}/${view.model.id}` : ""
+      return [badgeLabel(view.state, new Date(tick()), current.showCountdown), model].filter(Boolean).join(" ")
     }
 
     function renderBadge(sessionID: string | undefined) {

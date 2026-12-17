@@ -32,6 +32,7 @@ type MainChoice =
   | "labelPeak"
   | "labelOffPeak"
   | "showModel"
+  | "showCountdown"
   | "debug"
   | "debugInfo"
   | "debugClear"
@@ -132,6 +133,12 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
           category: "Badge",
         },
         {
+          title: "Show countdown in badge",
+          value: "showCountdown",
+          description: onOff(current.showCountdown),
+          category: "Badge",
+        },
+        {
           title: "Poll seconds",
           value: "pollSeconds",
           description: current.pollSeconds,
@@ -194,6 +201,7 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
       case "subagents":
       case "alwaysShow":
       case "showModel":
+      case "showCountdown":
       case "debug":
         await toggle(state, choice)
         break
@@ -231,7 +239,7 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
   }
 }
 
-type BooleanKey = "enabled" | "weekdaysOnly" | "subagents" | "alwaysShow" | "showModel" | "debug"
+type BooleanKey = "enabled" | "weekdaysOnly" | "subagents" | "alwaysShow" | "showModel" | "showCountdown" | "debug"
 type TextKey = "labelPeak" | "labelOffPeak" | "pollSeconds" | "fakeTime"
 
 async function toggle(state: SettingsDialogState, key: BooleanKey): Promise<void> {

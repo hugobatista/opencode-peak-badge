@@ -1,7 +1,7 @@
 import { Command, Plugin, SettingsPage, Slot, createKeyed } from "@opencode/plugin/gui"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { Show, createMemo, createSignal, onCleanup } from "solid-js"
-import { badgeForModels, currentNow, runningSubagentRefs, type BadgeState, type ModelRef } from "./core"
+import { badgeForModels, badgeLabel, currentNow, runningSubagentRefs, type BadgeState, type ModelRef } from "./core"
 import { createSettingsSync } from "./settings-client"
 import { resolveSettings, sanitizeSettings, type PeakBadgeSettings } from "./settings"
 import { PeakBadgeSettingsPage } from "./settings-page"
@@ -162,9 +162,10 @@ export default Plugin.define({
     }
 
     function badgeText(view: BadgeView): string {
-      if (!resolved().enabled) return ""
-      const model = resolved().showModel && view.model ? `${view.model.providerID}/${view.model.id}` : ""
-      return [view.state?.label ?? "", model].filter(Boolean).join(" ")
+      const current = resolved()
+      if (!current.enabled) return ""
+      const model = current.showModel && view.model ? `${view.model.providerID}/${view.model.id}` : ""
+      return [badgeLabel(view.state, new Date(tick()), current.showCountdown), model].filter(Boolean).join(" ")
     }
 
     function badgeColor(state: BadgeState | undefined): string | undefined {
@@ -355,6 +356,7 @@ export default Plugin.define({
           { id: "peak-badge-label-peak", title: "Peak label", description: "Text shown when peak" },
           { id: "peak-badge-label-off", title: "Off-peak label", description: "Text shown when off-peak" },
           { id: "peak-badge-show-model", title: "Show model in badge", description: "Append provider/model to the badge" },
+          { id: "peak-badge-show-countdown", title: "Show countdown in badge", description: "Append time until the next state change" },
           { id: "peak-badge-poll", title: "Poll seconds", description: "Badge recompute interval" },
           { id: "peak-badge-fake-time", title: "Fake time", description: "Fixed time for testing" },
           { id: "peak-badge-debug", title: "Debug logging", description: "Write [peak-badge] lines to the server log file" },

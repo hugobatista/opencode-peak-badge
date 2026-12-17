@@ -25,6 +25,7 @@ const Settings = {
     subagents: { type: "boolean" },
     alwaysShow: { type: "boolean" },
     showModel: { type: "boolean" },
+    showCountdown: { type: "boolean" },
     debug: { type: "boolean" },
     fakeTime: { type: "string" },
   },
