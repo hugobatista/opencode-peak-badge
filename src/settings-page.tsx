@@ -363,6 +363,22 @@ function BadgeSection(props: { readonly settings: Accessor<PeakBadgeSettings>; r
           }
         />
       </ui.SettingsRow>
+      <ui.SettingsRow
+        id="peak-badge-show-countdown"
+        title="Show countdown in badge"
+        description="Append the time until the next peak or off-peak change."
+      >
+        <ui.Switch
+          label="Show countdown in badge"
+          hideLabel
+          checked={props.settings().showCountdown}
+          onChange={(checked) =>
+            props.update((next) => {
+              next.showCountdown = checked
+            })
+          }
+        />
+      </ui.SettingsRow>
     </ui.SettingsSection>
   )
 }

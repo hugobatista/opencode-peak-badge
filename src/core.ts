@@ -235,6 +235,36 @@ export function mergeBadges(states: Array<BadgeState | undefined>): BadgeState |
 export type ClockRule = Pick<ResolvedModelRule, "windows" | "weekdaysOnly">
 
 const MINUTE_MS = 60_000
+const HOUR_MINUTES = 60
+const DAY_MINUTES = 24 * HOUR_MINUTES
+
+// Formats the remaining time to a badge transition as a compact suffix:
+// `<1m`, `45m`, `2h`, `2h15`, or `1d 4h`. Minutes are dropped once days show.
+export function formatCountdown(until: number, now: Date): string | undefined {
+  const remaining = until - now.getTime()
+  if (!Number.isFinite(remaining) || remaining <= 0) return undefined
+  const minutes = Math.floor(remaining / MINUTE_MS)
+  if (minutes < 1) return "<1m"
+  if (minutes < HOUR_MINUTES) return `${minutes}m`
+  if (minutes < DAY_MINUTES) {
+    const hours = Math.floor(minutes / HOUR_MINUTES)
+    const rest = minutes % HOUR_MINUTES
+    return rest === 0 ? `${hours}h` : `${hours}h${String(rest).padStart(2, "0")}`
+  }
+  const days = Math.floor(minutes / DAY_MINUTES)
+  const hours = Math.floor((minutes % DAY_MINUTES) / HOUR_MINUTES)
+  return hours === 0 ? `${days}d` : `${days}d ${hours}h`
+}
+
+// Shared by the TUI and desktop adapters: the label followed by the countdown
+// to the next transition, when enabled and known.
+export function badgeLabel(state: BadgeState | undefined, now: Date, showCountdown: boolean): string {
+  if (!state) return ""
+  const countdown =
+    showCountdown && state.until !== undefined ? formatCountdown(state.until, now) : undefined
+  return [state.label, countdown].filter(Boolean).join(" ")
+}
+
 // A week of candidates is enough: every rule repeats weekly, and the longest
 // weekdays-only gap (Friday evening to Monday morning) is under three days.
 const CANDIDATE_DAYS = 8

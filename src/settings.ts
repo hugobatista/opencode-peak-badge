@@ -28,6 +28,8 @@ export type PeakBadgeSettings = {
   alwaysShow: boolean
   /** Append the detected provider/model to the badge. */
   showModel: boolean
+  /** Append the time until the next peak/off-peak change to the badge. */
+  showCountdown: boolean
   /** Write `[peak-badge]` diagnostic lines to the server log file. */
   debug: boolean
   fakeTime: string
@@ -42,6 +44,7 @@ export type ResolvedSettings = {
   subagents: boolean
   alwaysShow: boolean
   showModel: boolean
+  showCountdown: boolean
   debug: boolean
   fakeTime: string | undefined
 }
@@ -59,6 +62,7 @@ export const DEFAULT_SETTINGS: PeakBadgeSettings = {
   subagents: true,
   alwaysShow: false,
   showModel: false,
+  showCountdown: true,
   debug: false,
   fakeTime: "",
 }
@@ -117,6 +121,7 @@ export function sanitizeSettings(value: unknown): PeakBadgeSettings {
   } else if (typeof value.debug === "boolean") {
     next.showModel = value.debug
   }
+  if (typeof value.showCountdown === "boolean") next.showCountdown = value.showCountdown
   if (typeof value.fakeTime === "string") next.fakeTime = value.fakeTime
 
   return next
@@ -142,6 +147,7 @@ export function resolveSettings(settings: PeakBadgeSettings): ResolvedSettings {
     subagents: settings.subagents,
     alwaysShow: settings.alwaysShow,
     showModel: settings.showModel,
+    showCountdown: settings.showCountdown,
     debug: settings.debug,
     fakeTime: settings.fakeTime.trim() || undefined,
   }

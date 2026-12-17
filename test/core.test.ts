@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test"
 import {
   badgeFor,
   badgeForModels,
+  badgeLabel,
   currentNow,
+  formatCountdown,
   inWindow,
   isPeakUtc,
   matchRule,
@@ -392,6 +394,57 @@ describe("badgeForModels", () => {
         alwaysShow: false,
       }),
     ).toEqual({ label: "[OFF-PEAK]", peak: false, until: d("2026-09-08T01:00:00Z").getTime() }))
+})
+
+describe("formatCountdown", () => {
+  const now = d("2026-09-07T08:30:00Z")
+  const after = (minutes: number, seconds = 0) =>
+    formatCountdown(now.getTime() + minutes * 60_000 + seconds * 1000, now)
+
+  test("under a minute", () => {
+    expect(formatCountdown(now.getTime() + 59_000, now)).toBe("<1m")
+    expect(formatCountdown(now.getTime() + 1, now)).toBe("<1m")
+  })
+  test("minutes under an hour", () => {
+    expect(after(1)).toBe("1m")
+    expect(after(45, 59)).toBe("45m")
+  })
+  test("hours and zero-padded minutes", () => {
+    expect(after(60)).toBe("1h")
+    expect(after(135)).toBe("2h15")
+    expect(after(120, 59)).toBe("2h")
+    expect(after(150)).toBe("2h30")
+    expect(after(23 * 60 + 59)).toBe("23h59")
+  })
+  test("days drop minutes", () => {
+    expect(after(24 * 60)).toBe("1d")
+    expect(after(28 * 60)).toBe("1d 4h")
+    expect(after(24 * 60 + 45)).toBe("1d")
+    expect(after(51 * 60)).toBe("2d 3h")
+  })
+  test("no remaining time or invalid", () => {
+    expect(formatCountdown(now.getTime(), now)).toBeUndefined()
+    expect(formatCountdown(now.getTime() - 1000, now)).toBeUndefined()
+    expect(formatCountdown(Number.NaN, now)).toBeUndefined()
+  })
+})
+
+describe("badgeLabel", () => {
+  const now = d("2026-09-07T08:30:00Z")
+  const state = { label: "[PEAK]", peak: true, until: d("2026-09-07T10:00:00Z").getTime() }
+
+  test("appends the countdown when enabled", () => {
+    expect(badgeLabel(state, now, true)).toBe("[PEAK] 1h30")
+  })
+  test("omits the countdown when disabled", () => {
+    expect(badgeLabel(state, now, false)).toBe("[PEAK]")
+  })
+  test("omits the countdown when no transition is known", () => {
+    expect(badgeLabel({ label: "[OFF-PEAK]", peak: false }, now, true)).toBe("[OFF-PEAK]")
+  })
+  test("undefined state -> empty", () => {
+    expect(badgeLabel(undefined, now, true)).toBe("")
+  })
 })
 
 describe("runningSubagentRefs", () => {

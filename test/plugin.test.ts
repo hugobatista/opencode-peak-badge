@@ -471,11 +471,50 @@ describe("session model", () => {
     expect(harness.badge("s1")).toBeUndefined()
   })
 
-  test("showModel: true shows the model key alongside the label", async () => {
+  test("showModel: true shows the model key alongside the label and countdown", async () => {
     const harness = await init(DS_FLASH, { showModel: true }, [{ id: "s1", model: DS_FLASH }])
     setFake("2026-09-07T08:30:00Z")
     harness.refresh()
-    expect(harness.badgeText("s1")).toBe("[PEAK] opencode-go/deepseek-v4-flash")
+    expect(harness.badgeText("s1")).toBe("[PEAK] 1h30 opencode-go/deepseek-v4-flash")
+  })
+
+  test("showCountdown: true appends the time to the next transition", async () => {
+    const harness = await init(DS_FLASH, undefined, [{ id: "s1", model: DS_FLASH }])
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
+    expect(harness.badgeText("s1")).toBe("[PEAK] 1h30")
+    setFake("2026-09-07T12:00:00Z")
+    harness.refresh()
+    expect(harness.badgeText("s1")).toBe("[OFF-PEAK] 13h")
+    setFake("2026-09-12T07:00:00Z")
+    harness.refresh()
+    expect(harness.badgeText("s1")).toBe("[OFF-PEAK] 1d 18h")
+  })
+
+  test("countdown shows <1m in the final minute", async () => {
+    const harness = await init(DS_FLASH, undefined, [{ id: "s1", model: DS_FLASH }])
+    setFake("2026-09-07T09:59:30Z")
+    harness.refresh()
+    expect(harness.badgeText("s1")).toBe("[PEAK] <1m")
+  })
+
+  test("showCountdown: false shows only the label", async () => {
+    const harness = await init(DS_FLASH, { showCountdown: false }, [{ id: "s1", model: DS_FLASH }])
+    setFake("2026-09-07T08:30:00Z")
+    harness.refresh()
+    expect(harness.badgeText("s1")).toBe("[PEAK]")
+  })
+
+  test("countdown follows custom labels and is omitted without a transition", async () => {
+    const custom = await init(DS_FLASH, { labelPeak: "[HOT]" }, [{ id: "s1", model: DS_FLASH }])
+    setFake("2026-09-07T08:30:00Z")
+    custom.refresh()
+    expect(custom.badgeText("s1")).toBe("[HOT] 1h30")
+
+    const noWindows = await init(DS_FLASH, { windows: [] }, [{ id: "s2", model: DS_FLASH }])
+    setFake("2026-09-07T08:30:00Z")
+    noWindows.refresh()
+    expect(noWindows.badgeText("s2")).toBe("[OFF-PEAK]")
   })
 
   test("showModel: true shows only the model key when no rule matches", async () => {
