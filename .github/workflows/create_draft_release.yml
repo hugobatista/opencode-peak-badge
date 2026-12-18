@@ -69,6 +69,12 @@ jobs:
     - name: Build
       run: bun run build
 
+    - name: Create dist archive
+      env:
+        VERSION: ${{ steps.get_version.outputs.version }}
+      run: |
+        tar -czf "dist-v$VERSION.tar.gz" dist
+
     - name: Display structure of build files
       id: display_build_files
       run: |
@@ -93,8 +99,12 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         VERSION: ${{ steps.get_version.outputs.version }}
       run: |
-        gh release create "v$VERSION" \
-          --title "v$VERSION" \
-          --generate-notes \
-          --draft \
-          dist/*
+        if gh release view "v$VERSION" --json isDraft --jq '.isDraft' | grep -qx true; then
+          gh release upload "v$VERSION" "dist-v$VERSION.tar.gz" --clobber
+        else
+          gh release create "v$VERSION" \
+            --title "v$VERSION" \
+            --generate-notes \
+            --draft \
+            "dist-v$VERSION.tar.gz"
+        fi
