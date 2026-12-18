@@ -3,6 +3,18 @@ set -euo pipefail
 
 repo="${OPENCODE_REPO:-sst/opencode}"
 
+# Optional version/tag override (for the minimum-supported host job):
+#   host-bun.sh 2.6.0
+# Without an argument, resolve the newest stable release.
+requested="${1:-}"
+if [ -n "$requested" ]; then
+  [[ "$requested" =~ ([0-9]+\.[0-9]+\.[0-9]+)$ ]] || {
+    echo "invalid OpenCode version: $requested" >&2
+    exit 1
+  }
+  requested="${BASH_REMATCH[1]}"
+fi
+
 # The repo also publishes companion packages (`process-daemon-v…`,
 # `cli-rs-v…`), which can become the newest release. Scan stable releases and
 # accept the newest tag whose version matches the root package.json version.
@@ -16,9 +28,10 @@ pkg=""
 tried=0
 while IFS= read -r candidate; do
   [[ "$candidate" =~ ^([A-Za-z0-9][A-Za-z0-9._-]*-)?v?([0-9]+\.[0-9]+\.[0-9]+)$ ]] || continue
+  extracted="${BASH_REMATCH[2]}"
+  if [ -n "$requested" ] && [ "$extracted" != "$requested" ]; then continue; fi
   tried=$((tried + 1))
   if (( tried > 10 )); then break; fi
-  extracted="${BASH_REMATCH[2]}"
   if body=$(curl -fsSL --retry 3 --max-time 30 --max-filesize 1048576 "https://raw.githubusercontent.com/$repo/$candidate/package.json"); then
     pkg_version=$(jq -er '.version // empty' <<<"$body" 2>/dev/null) || continue
     if [ "$pkg_version" = "$extracted" ]; then

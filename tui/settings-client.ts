@@ -1,6 +1,6 @@
 import type { OpenCodeClient } from "@opencode/client"
 import { PeakBadgeSettingsRpc } from "./rpc"
-import { sanitizeSettings, settingsFromEnvelope, type PeakBadgeSettings } from "./settings"
+import { sanitizeSettings, settingsFromEnvelope, type PeakBadgeSettings } from "../gui/lib/settings"
 
 /**
  * The shared settings RPC plumbing both badge adapters need: connect to the

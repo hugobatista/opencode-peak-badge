@@ -9,7 +9,7 @@ import {
   modelLines,
   sanitizeSettings,
   type PeakBadgeSettings,
-} from "../src/settings"
+} from "../gui/lib/settings"
 
 registerBunPlugin(solid)
 
@@ -32,7 +32,7 @@ function writeModelFile(recent: Array<{ providerID: string; modelID: string }> |
   else writeFileSync(modelFile, JSON.stringify({ recent }))
 }
 
-const mod = await import("../src/index.tsx")
+const mod = await import("../tui/index.tsx")
 
 const RGBA = (r: number) => ({ r, g: 0, b: 0, a: 1 })
 

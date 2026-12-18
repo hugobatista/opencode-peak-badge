@@ -7,5 +7,5 @@
 // the plugin loads straight from source, without publishing.
 //
 // The published package does not use this file: package.json `exports["./tui"]`
-// maps to `dist/tui.js`, and `files` only ships `dist`, `README.md`, `LICENSE`.
-export { default } from "./src/index.tsx"
+// maps to `dist/tui.js`, and `files` ships `dist`, `gui`, `README.md`, `LICENSE`.
+export { default } from "./tui/index.tsx"

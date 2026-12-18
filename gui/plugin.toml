@@ -1,0 +1,8 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "peak-badge"
+name = "Peak Badge"
+version = "0.9.0"
+description = "Live [PEAK]/[OFF-PEAK] badge for any model with configured peak hours."
+contract = "1.21"
+entry = "init.tsx"
+capabilities = ["server-write"]

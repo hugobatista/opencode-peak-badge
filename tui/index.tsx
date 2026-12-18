@@ -13,11 +13,11 @@ import {
   runningSubagentRefs,
   type BadgeState,
   type ModelRef,
-} from "./core"
+} from "../gui/lib/core"
 import { createSettingsSync } from "./settings-client"
-import { resolveSettings, sanitizeSettings, type PeakBadgeSettings } from "./settings"
+import { resolveSettings, sanitizeSettings, type PeakBadgeSettings } from "../gui/lib/settings"
 import { createDebugClient, type DebugInfo } from "./debug-client"
-import { openPeakBadgeSettings, type SettingsDialogState } from "./tui-settings"
+import { openPeakBadgeSettings, type SettingsDialogState } from "./settings-dialog"
 
 type BadgeView = { state: BadgeState | undefined; model: ModelRef | undefined }
 
@@ -70,9 +70,10 @@ export default Plugin.define({
 
     const debug = createDebugClient(() => ctx.client)
     let debugInfo: DebugInfo | undefined
-    void debug.info().then((info) => {
-      debugInfo = info
-    })
+    async function refreshDebugInfo(): Promise<void> {
+      debugInfo = await debug.info()
+    }
+    void refreshDebugInfo()
 
     const refreshSettings = () => sync.refresh()
 
@@ -80,6 +81,7 @@ export default Plugin.define({
       saving = true
       try {
         await sync.save(next)
+        await refreshDebugInfo()
       } finally {
         saving = false
       }
@@ -89,9 +91,15 @@ export default Plugin.define({
       saving = true
       try {
         await sync.reset()
+        await refreshDebugInfo()
       } finally {
         saving = false
       }
+    }
+
+    async function clearDebug(): Promise<void> {
+      await debug.clear()
+      await refreshDebugInfo()
     }
 
     const settingsState: SettingsDialogState = {
@@ -99,7 +107,7 @@ export default Plugin.define({
       save: saveSettings,
       reset: resetSettings,
       debugInfo: () => debugInfo,
-      clearDebug: () => debug.clear(),
+      clearDebug,
     }
 
     // `mode: "global"` is required for palette and slash commands; the default

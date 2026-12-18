@@ -1,6 +1,8 @@
 import type { OpenCodeClient } from "@opencode/client"
-import { PeakBadgeDebugRpc } from "./debug-rpc"
+import type { DebugInfo } from "../gui/lib/format"
+import { PeakBadgeDebugRpc } from "./rpc"
 
+export type { DebugInfo }
 export type DebugDetails = Record<string, unknown>
 
 /**
@@ -8,25 +10,12 @@ export type DebugDetails = Record<string, unknown>
  * which owns the log file. A debug write is fire-and-forget; warn and error
  * also reach the local console so a developer sees them immediately.
  */
-export type DebugInfo = {
-  readonly path: string
-  readonly bytes: number
-}
-
 export type DebugClient = {
   debug(enabled: boolean, message: string, details?: DebugDetails): void
   warn(message: string, details?: DebugDetails): void
   error(message: string, cause?: unknown): void
   info(): Promise<DebugInfo | undefined>
   clear(): Promise<void>
-}
-
-/** Human-readable size used by every plugin's Debug section. */
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B"
-  if (bytes < 1024) return `${Math.round(bytes)} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 const PREFIX = "[peak-badge]"
