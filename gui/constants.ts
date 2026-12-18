@@ -15,6 +15,11 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: "peak off-peak deepseek",
   },
   { id: "peak-badge-enabled", title: "Enabled", description: "Show the badge and poll for state" },
+  {
+    id: "peak-badge-preview",
+    title: "Preview",
+    description: "Live preview of the badge in both states",
+  },
   { id: "peak-badge-windows", title: "Peak windows", description: "UTC windows when the badge is peak" },
   { id: "peak-badge-weekdays", title: "Weekdays only", description: "Weekends are off-peak" },
   { id: "peak-badge-models", title: "Models", description: "Tracked model ids and patterns" },
@@ -28,6 +33,11 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     title: "Show unmatched models",
     description: "Badge the main model without a matching rule",
   },
+  {
+    id: "peak-badge-style",
+    title: "Style",
+    description: "Pill, Compact or Text only badge appearance",
+  },
   { id: "peak-badge-label-peak", title: "Peak label", description: "Text shown when peak" },
   { id: "peak-badge-label-off", title: "Off-peak label", description: "Text shown when off-peak" },
   {
@@ -39,6 +49,16 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     id: "peak-badge-show-countdown",
     title: "Show countdown in badge",
     description: "Append time until the next state change",
+  },
+  {
+    id: "peak-badge-show-ring",
+    title: "Progress ring",
+    description: "Show elapsed share of the current window as a ring",
+  },
+  {
+    id: "peak-badge-pulse",
+    title: "Pulse when peak",
+    description: "Pulse the status dot while in peak",
   },
   { id: "peak-badge-poll", title: "Poll seconds", description: "Badge recompute interval" },
   { id: "peak-badge-fake-time", title: "Fake time", description: "Fixed time for testing" },

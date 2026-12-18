@@ -3,8 +3,10 @@ import { DEFAULT_MODELS, DEFAULT_WINDOWS, type ModelEntrySpec, type WindowSpec }
 import {
   DEFAULT_SETTINGS,
   defaultSettings,
+  formatBadgeStyle,
   formatModels,
   formatWindows,
+  isBadgeStyle,
   isHHMM,
   isWindowValid,
   isValidFakeTime,
@@ -34,6 +36,12 @@ describe("default settings", () => {
     first.models.push("extra")
     expect(second.models).toEqual(DEFAULT_SETTINGS.models)
     expect(DEFAULT_SETTINGS.models).not.toContain("extra")
+  })
+
+  test("default Desktop appearance preserves the current pill look", () => {
+    expect(DEFAULT_SETTINGS.style).toBe("pill")
+    expect(DEFAULT_SETTINGS.showRing).toBe(true)
+    expect(DEFAULT_SETTINGS.pulse).toBe(true)
   })
 })
 
@@ -102,6 +110,22 @@ describe("sanitizeSettings", () => {
     const settings = sanitizeSettings({ showModel: true, debug: true })
     expect(settings.showModel).toBe(true)
     expect(settings.debug).toBe(true)
+  })
+
+  test("keeps valid Desktop appearance values and rejects invalid ones", () => {
+    for (const style of ["pill", "compact", "text"] as const) {
+      expect(sanitizeSettings({ style }).style).toBe(style)
+    }
+    expect(sanitizeSettings({ style: "fancy" }).style).toBe(DEFAULT_SETTINGS.style)
+    expect(sanitizeSettings({ style: 1 }).style).toBe(DEFAULT_SETTINGS.style)
+    expect(sanitizeSettings({ showRing: false, pulse: false })).toMatchObject({
+      showRing: false,
+      pulse: false,
+    })
+    expect(sanitizeSettings({ showRing: "no", pulse: 0 })).toMatchObject({
+      showRing: true,
+      pulse: true,
+    })
   })
 })
 
@@ -212,6 +236,9 @@ describe("resolveSettings", () => {
     expect(resolved.alwaysShow).toBe(false)
     expect(resolved.showModel).toBe(false)
     expect(resolved.showCountdown).toBe(false)
+    expect(resolved.style).toBe("pill")
+    expect(resolved.showRing).toBe(true)
+    expect(resolved.pulse).toBe(true)
     expect(resolved.debug).toBe(false)
     expect(resolved.fakeTime).toBeUndefined()
   })
@@ -231,8 +258,11 @@ describe("resolveSettings", () => {
       pollSeconds: "30",
       subagents: false,
       alwaysShow: true,
+      style: "compact",
       showModel: true,
       showCountdown: true,
+      showRing: false,
+      pulse: false,
       debug: true,
       fakeTime: "2026-09-07T08:30:00Z",
     })
@@ -240,8 +270,11 @@ describe("resolveSettings", () => {
     expect(resolved.pollSeconds).toBe(30)
     expect(resolved.subagents).toBe(false)
     expect(resolved.alwaysShow).toBe(true)
+    expect(resolved.style).toBe("compact")
     expect(resolved.showModel).toBe(true)
     expect(resolved.showCountdown).toBe(true)
+    expect(resolved.showRing).toBe(false)
+    expect(resolved.pulse).toBe(false)
     expect(resolved.debug).toBe(true)
     expect(resolved.fakeTime).toBe("2026-09-07T08:30:00Z")
   })
@@ -298,5 +331,15 @@ describe("formatting", () => {
   test("booleans", () => {
     expect(onOff(true)).toBe("on")
     expect(onOff(false)).toBe("off")
+  })
+
+  test("badge styles", () => {
+    expect(isBadgeStyle("pill")).toBe(true)
+    expect(isBadgeStyle("compact")).toBe(true)
+    expect(isBadgeStyle("text")).toBe(true)
+    expect(isBadgeStyle("other")).toBe(false)
+    expect(formatBadgeStyle("pill")).toBe("Pill")
+    expect(formatBadgeStyle("compact")).toBe("Compact")
+    expect(formatBadgeStyle("text")).toBe("Text only")
   })
 })

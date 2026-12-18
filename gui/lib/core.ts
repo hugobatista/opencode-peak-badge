@@ -30,6 +30,8 @@ export type RuleSet = {
 export type BadgeState = {
   label: string
   peak: boolean
+  /** Epoch milliseconds when the current peak/off-peak segment started, when known. */
+  since?: number
   /** Epoch milliseconds of the next peak/off-peak transition, when known. */
   until?: number
 }
@@ -305,23 +307,68 @@ export function nextBadgeChange(now: Date, rules: readonly ClockRule[]): Date | 
   return undefined
 }
 
-// Shared by the TUI and desktop adapters: the main model follows `alwaysShow`;
-// a running subagent only contributes when it matches a configured rule.
-export function badgeForModels(input: {
+const PREVIOUS_CANDIDATE_DAYS = 10
+
+// The start of the current aggregate peak/off-peak segment: the latest
+// configured boundary at or before `now` where the state entered its current
+// value. Mirrors nextBadgeChange so the Desktop ring can show the elapsed
+// share of the segment. Undefined when the schedule never changes (no rules or
+// a permanently fixed state).
+export function previousBadgeChange(now: Date, rules: readonly ClockRule[]): Date | undefined {
+  if (rules.length === 0) return undefined
+  const nowMs = now.getTime()
+  const isPeak = (time: Date) => rules.some((rule) => isPeakUtc(time, rule.windows, rule.weekdaysOnly))
+  const current = isPeak(now)
+
+  const candidates = new Set<number>()
+  const midnight = new Date(nowMs)
+  midnight.setUTCHours(0, 0, 0, 0)
+  for (let day = -PREVIOUS_CANDIDATE_DAYS; day <= 0; day++) {
+    const dayStart = Date.UTC(
+      midnight.getUTCFullYear(),
+      midnight.getUTCMonth(),
+      midnight.getUTCDate() + day,
+    )
+    candidates.add(dayStart)
+    for (const rule of rules) {
+      for (const window of rule.windows) {
+        candidates.add(dayStart + window.start * MINUTE_MS)
+        candidates.add(dayStart + window.end * MINUTE_MS)
+      }
+    }
+  }
+
+  const times = [...candidates].filter((time) => time <= nowMs).sort((a, b) => a - b)
+  let result: number | undefined
+  for (const time of times) {
+    const at = new Date(time)
+    if (isPeak(at) !== current) continue
+    if (isPeak(new Date(time - 1)) === current) continue
+    result = time
+  }
+  return result === undefined ? undefined : new Date(result)
+}
+
+export type BadgeModelsInput = {
   now: Date
   rules: RuleSet
   labels: { peak: string; offPeak: string }
   main: ModelRef | undefined
   subagents: readonly ModelRef[]
   alwaysShow: boolean
-}): BadgeState | undefined {
-  const states: BadgeState[] = []
-  const used: ClockRule[] = []
+}
+
+// The deduplicated rules that contribute to a badge, in main-then-subagent
+// order. Shared with the Desktop presentation helpers that draw the schedule
+// timeline and tooltip; keeping one source avoids drift between the state and
+// the schedule it describes.
+export function modelRulesFor(input: BadgeModelsInput): ResolvedModelRule[] {
+  const rules: ResolvedModelRule[] = []
+  const seen = new Set<ResolvedModelRule>()
   function add(rule: ResolvedModelRule | undefined): void {
-    if (!rule) return
-    used.push(rule)
-    const state = badgeFor(input.now, rule, input.labels)
-    if (state) states.push(state)
+    if (!rule || seen.has(rule)) return
+    seen.add(rule)
+    rules.push(rule)
   }
 
   if (input.main) {
@@ -333,11 +380,36 @@ export function badgeForModels(input: {
   for (const child of input.subagents) {
     add(matchRule(input.rules, modelKey(child.providerID, child.id)))
   }
+  return rules
+}
+
+// Shared by the TUI and desktop adapters: the main model follows `alwaysShow`;
+// a running subagent only contributes when it matches a configured rule.
+export function badgeForModelsWithRules(input: BadgeModelsInput): {
+  state: BadgeState | undefined
+  rules: readonly ResolvedModelRule[]
+} {
+  const rules = modelRulesFor(input)
+  const states: BadgeState[] = []
+  for (const rule of rules) {
+    const state = badgeFor(input.now, rule, input.labels)
+    if (state) states.push(state)
+  }
 
   const merged = mergeBadges(states)
-  if (!merged) return undefined
-  const until = nextBadgeChange(input.now, used)
-  return until ? { ...merged, until: until.getTime() } : merged
+  if (!merged) return { state: undefined, rules }
+  const until = nextBadgeChange(input.now, rules)
+  const since = previousBadgeChange(input.now, rules)
+  const state: BadgeState = {
+    ...merged,
+    ...(since ? { since: since.getTime() } : {}),
+    ...(until ? { until: until.getTime() } : {}),
+  }
+  return { state, rules }
+}
+
+export function badgeForModels(input: BadgeModelsInput): BadgeState | undefined {
+  return badgeForModelsWithRules(input).state
 }
 
 // Walks the descendant tree of a session and returns the models of the

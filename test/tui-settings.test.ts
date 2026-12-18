@@ -84,6 +84,24 @@ describe("TUI settings dialog", () => {
     expect(h.saves).toHaveLength(1)
   })
 
+  test("edits the Desktop badge style", async () => {
+    const h = harness()
+    expect(h.current().style).toBe("pill")
+    h.responses.selects.push("style", "compact", "done")
+    await openPeakBadgeSettings(h.ctx, h.state)
+    expect(h.current().style).toBe("compact")
+    expect(h.saves).toHaveLength(1)
+  })
+
+  test("toggles the Desktop ring and pulse switches", async () => {
+    const h = harness()
+    h.responses.selects.push("showRing", "pulse", "done")
+    await openPeakBadgeSettings(h.ctx, h.state)
+    expect(h.current().showRing).toBe(false)
+    expect(h.current().pulse).toBe(false)
+    expect(h.saves).toHaveLength(2)
+  })
+
   test("adds a window and returns to the main menu", async () => {
     const h = harness()
     h.responses.selects.push("windows", "add", undefined, "done")

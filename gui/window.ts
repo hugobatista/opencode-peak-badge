@@ -81,6 +81,7 @@ function pageDeps(
     Toast: services.Toast,
     Dialog: services.Dialog,
     System: services.System,
+    Theme: services.Theme,
   }
 }
 
@@ -117,7 +118,6 @@ export function createWindow(ctx: WindowContext): void {
     fire: () => changed.Fire(),
   })
   const slots = createBadgeSlots({
-    changed,
     Sessions: services.Sessions,
     Composer: services.Composer,
     Theme: services.Theme,

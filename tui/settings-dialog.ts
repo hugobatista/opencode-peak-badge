@@ -3,13 +3,17 @@ import type { WindowSpec } from "../gui/lib/core"
 import { formatBytes, type DebugInfo } from "../gui/lib/format"
 import { PLUGIN_VERSION } from "../version"
 import {
+  BADGE_STYLES,
+  formatBadgeStyle,
   formatModels,
   formatWindows,
+  isBadgeStyle,
   isWindowValid,
   isValidFakeTime,
   isValidModelLine,
   isValidPollSeconds,
   onOff,
+  type BadgeStyle,
   type PeakBadgeSettings,
 } from "../gui/lib/settings"
 
@@ -29,10 +33,13 @@ type MainChoice =
   | "weekdaysOnly"
   | "subagents"
   | "alwaysShow"
+  | "style"
   | "labelPeak"
   | "labelOffPeak"
   | "showModel"
   | "showCountdown"
+  | "showRing"
+  | "pulse"
   | "debug"
   | "debugInfo"
   | "debugClear"
@@ -115,6 +122,12 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
           category: "Models",
         },
         {
+          title: "Badge style (Desktop)",
+          value: "style",
+          description: formatBadgeStyle(current.style),
+          category: "Badge",
+        },
+        {
           title: "Peak label",
           value: "labelPeak",
           description: current.labelPeak,
@@ -136,6 +149,18 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
           title: "Show countdown in badge",
           value: "showCountdown",
           description: onOff(current.showCountdown),
+          category: "Badge",
+        },
+        {
+          title: "Progress ring (Desktop)",
+          value: "showRing",
+          description: onOff(current.showRing),
+          category: "Badge",
+        },
+        {
+          title: "Pulse when peak (Desktop)",
+          value: "pulse",
+          description: onOff(current.pulse),
           category: "Badge",
         },
         {
@@ -196,12 +221,17 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
       case "models":
         await editModels(ctx, state)
         break
+      case "style":
+        await editStyle(ctx, state)
+        break
       case "enabled":
       case "weekdaysOnly":
       case "subagents":
       case "alwaysShow":
       case "showModel":
       case "showCountdown":
+      case "showRing":
+      case "pulse":
       case "debug":
         await toggle(state, choice)
         break
@@ -239,7 +269,16 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
   }
 }
 
-type BooleanKey = "enabled" | "weekdaysOnly" | "subagents" | "alwaysShow" | "showModel" | "showCountdown" | "debug"
+type BooleanKey =
+  | "enabled"
+  | "weekdaysOnly"
+  | "subagents"
+  | "alwaysShow"
+  | "showModel"
+  | "showCountdown"
+  | "showRing"
+  | "pulse"
+  | "debug"
 type TextKey = "labelPeak" | "labelOffPeak" | "pollSeconds" | "fakeTime"
 
 async function toggle(state: SettingsDialogState, key: BooleanKey): Promise<void> {
@@ -247,6 +286,24 @@ async function toggle(state: SettingsDialogState, key: BooleanKey): Promise<void
   const next = { ...current }
   next[key] = !current[key]
   await state.save(next)
+}
+
+async function editStyle(ctx: Context, state: SettingsDialogState): Promise<void> {
+  const choice = await ctx.ui.dialog.select<BadgeStyle>({
+    title: "Badge style (Desktop)",
+    options: BADGE_STYLES.map((style) => ({
+      title: formatBadgeStyle(style),
+      value: style,
+      description:
+        style === "pill"
+          ? "Tinted capsule in peak"
+          : style === "compact"
+            ? "Indicator and text, no capsule"
+            : "Text only, no leading indicator",
+    })),
+  })
+  if (choice === undefined || !isBadgeStyle(choice)) return
+  await state.save({ ...state.settings(), style: choice })
 }
 
 async function editText(

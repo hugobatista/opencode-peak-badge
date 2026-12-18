@@ -1,11 +1,18 @@
+import { renderBadgeChip, renderTimelineBar, type BadgePalette } from "./badge-view"
 import type { SettingsActions } from "./settings-actions"
 import type { ModelRowView, SettingsEditors, WindowRowView } from "./settings-editors"
+import { formatLocalClock, scheduleFromMinuteWindows, utcMinuteOfDay } from "./lib/badge-display"
+import { parseWindows } from "./lib/core"
 import { formatBytes, type DebugInfo } from "./lib/format"
 import {
+  BADGE_STYLES,
+  formatBadgeStyle,
+  isBadgeStyle,
   isHHMM,
   isValidFakeTime,
   isValidModelLine,
   isValidPollSeconds,
+  type BadgeStyle,
   type PeakBadgeSettings,
 } from "./lib/settings"
 
@@ -17,6 +24,9 @@ export type SettingsPageModel = {
   readonly editors: SettingsEditors
   readonly actions: SettingsActions
   readonly save: (next: PeakBadgeSettings) => void
+  readonly palette: BadgePalette
+  readonly nowMs: number
+  readonly reducedMotion: boolean
 }
 
 type SwitchRowProps = {
@@ -25,6 +35,7 @@ type SwitchRowProps = {
   readonly description: string
   readonly label: string
   readonly checked: boolean
+  readonly disabled?: boolean
   readonly onChange: (checked: boolean) => void
 }
 
@@ -55,6 +66,7 @@ function renderSwitchRow(props: SwitchRowProps): UiNode {
       <switch
         label={props.label}
         checked={props.checked}
+        disabled={props.disabled}
         onChange={(event) => {
           if (typeof event.checked === "boolean") props.onChange(event.checked)
         }}
@@ -75,6 +87,161 @@ function renderFieldRow(props: FieldRowProps): UiNode {
         invalid={props.invalid}
       />
     </settingsRow>
+  )
+}
+
+const PREVIEW_MODEL = "opencode-go/deepseek-v4-flash"
+const TIMELINE_WIDTH = 320
+
+function renderPreviewSection(model: SettingsPageModel): UiNode {
+  const palette = model.palette
+  const settings = model.settings
+  const showCountdown = settings.showCountdown
+  const peakChip = renderBadgeChip(
+    {
+      text: [settings.labelPeak, showCountdown ? "2h15" : "", settings.showModel ? PREVIEW_MODEL : ""]
+        .filter(Boolean)
+        .join(" "),
+      label: settings.labelPeak,
+      modelKey: PREVIEW_MODEL,
+      countdown: showCountdown ? "2h15" : undefined,
+      countdownValue: 135,
+      peak: true,
+      progress: 62,
+      hasState: true,
+    },
+    {
+      settings,
+      palette,
+      reducedMotion: model.reducedMotion,
+      animateState: false,
+      keyPrefix: "peak-badge-preview-peak",
+    },
+  )
+  const offChip = renderBadgeChip(
+    {
+      text: [settings.labelOffPeak, showCountdown ? "5h40" : "", settings.showModel ? PREVIEW_MODEL : ""]
+        .filter(Boolean)
+        .join(" "),
+      label: settings.labelOffPeak,
+      modelKey: PREVIEW_MODEL,
+      countdown: showCountdown ? "5h40" : undefined,
+      countdownValue: 340,
+      peak: false,
+      progress: 28,
+      hasState: true,
+    },
+    {
+      settings,
+      palette,
+      reducedMotion: model.reducedMotion,
+      animateState: false,
+      keyPrefix: "peak-badge-preview-off",
+    },
+  )
+  return (
+    <settingsList title="Preview">
+      <settingsRow
+        id="peak-badge-preview"
+        title="Live preview"
+        description="Uses your labels, style and options in the current theme. The countdown and ring use a sample window."
+      >
+        <row gap={10} align="stretch">
+          <col
+            w={172}
+            gap={8}
+            pad={10}
+            radius={8}
+            fill={palette.surface2}
+            border={palette.border}
+            borderWidth={1}
+            clip={8}
+          >
+            <row w="full" h={30} justify="center" align="center">
+              {peakChip}
+            </row>
+            <row w="full" justify="between" align="center" gap={6}>
+              <text size={10} weight="medium" color={palette.textWeak} noWrap>
+                Peak
+              </text>
+              <text size={10} color={palette.textWeaker} noWrap>
+                peak window
+              </text>
+            </row>
+          </col>
+          <col
+            w={172}
+            gap={8}
+            pad={10}
+            radius={8}
+            fill={palette.surface2}
+            border={palette.border}
+            borderWidth={1}
+            clip={8}
+          >
+            <row w="full" h={30} justify="center" align="center">
+              {offChip}
+            </row>
+            <row w="full" justify="between" align="center" gap={6}>
+              <text size={10} weight="medium" color={palette.textWeak} noWrap>
+                Off-peak
+              </text>
+              <text size={10} color={palette.textWeaker} noWrap>
+                outside windows
+              </text>
+            </row>
+          </col>
+        </row>
+      </settingsRow>
+    </settingsList>
+  )
+}
+
+function renderDayTimeline(model: SettingsPageModel): UiNode {
+  const palette = model.palette
+  const schedule = scheduleFromMinuteWindows(
+    parseWindows(model.settings.windows),
+    model.settings.weekdaysOnly,
+  )
+  const nowLabel = formatLocalClock(model.nowMs, 0)
+  const ticks = ["00:00", "06:00", "12:00", "18:00", "24:00"] as const
+  return (
+    <col w={TIMELINE_WIDTH} gap={5}>
+      <row w={TIMELINE_WIDTH} justify="between" align="center">
+        <text size={10} weight="medium" color={palette.textWeak} noWrap>
+          {`Daily preview (UTC) · now ${nowLabel}`}
+        </text>
+        <row gap={8} align="center">
+          <row gap={4} align="center">
+            <box w={7} h={7} radius={2} fill={palette.peak} />
+            <text size={10} color={palette.textWeaker}>
+              Peak
+            </text>
+          </row>
+          <row gap={4} align="center">
+            <box w={2} h={9} radius={1} fill={palette.now} />
+            <text size={10} color={palette.textWeaker}>
+              Now
+            </text>
+          </row>
+        </row>
+      </row>
+      {renderTimelineBar({
+        width: TIMELINE_WIDTH,
+        height: 10,
+        windows: schedule.windows,
+        nowMinute: utcMinuteOfDay(model.nowMs),
+        palette,
+        keyPrefix: "peak-badge-settings-timeline",
+      })}
+      <row w={TIMELINE_WIDTH} justify="between" align="center">
+        {ticks.map((tick) => (
+          <text key={tick} size={9} color={palette.textWeaker}>
+            {tick}
+          </text>
+        ))}
+      </row>
+    </col>
   )
 }
 
@@ -146,7 +313,8 @@ function renderPeakHoursSection(model: SettingsPageModel): UiNode {
         title="Peak windows (UTC)"
         description="Half-open; an end at or before the start wraps midnight. An empty list means no peak hours."
       >
-        <col w="full" maxW={360} gap={8}>
+        <col w="full" maxW={360} gap={10}>
+          {renderDayTimeline(model)}
           {model.editors.windowRows().map((row, index) => renderWindowEditor(model, row, index))}
           <row>
             <button
@@ -297,13 +465,78 @@ function renderBadgeSwitchRows(model: SettingsPageModel): UiNode {
             next.showCountdown = checked
           }),
       })}
+      {renderSwitchRow({
+        id: "peak-badge-show-ring",
+        title: "Progress ring",
+        description:
+          "Draw the elapsed share of the current window as a ring around the status indicator. Uses the countdown.",
+        label: "Progress ring",
+        checked: model.settings.showRing,
+        disabled: !model.settings.showCountdown,
+        onChange: (checked) =>
+          savePatch(model, (next) => {
+            next.showRing = checked
+          }),
+      })}
+      {renderSwitchRow({
+        id: "peak-badge-pulse",
+        title: "Pulse when peak",
+        description:
+          "Gently pulse the status dot while in peak. Ignored when the progress ring is shown, and off under reduced motion.",
+        label: "Pulse when peak",
+        checked: model.settings.pulse,
+        onChange: (checked) =>
+          savePatch(model, (next) => {
+            next.pulse = checked
+          }),
+      })}
     </>
+  )
+}
+
+const STYLE_ICONS: Record<BadgeStyle, IconName> = {
+  pill: "badge-pill",
+  compact: "badge-compact",
+  text: "badge-text",
+}
+
+function renderStyleRow(model: SettingsPageModel): UiNode {
+  return (
+    <settingsRow
+      id="peak-badge-style"
+      title="Style"
+      description="Pill adds a tinted capsule in peak, Compact keeps the indicator and text, Text only drops the leading indicator."
+    >
+      <row gap={8} align="center">
+        <text size={11} color={model.palette.textWeak} noWrap>
+          {formatBadgeStyle(model.settings.style)}
+        </text>
+        <segmented
+          label="Badge style"
+          value={model.settings.style}
+          items={BADGE_STYLES.map((style) => ({
+            id: style,
+            icon: STYLE_ICONS[style],
+            label: formatBadgeStyle(style),
+          }))}
+          onChange={(event) => {
+            const picked = event.value
+            if (typeof picked === "string" && isBadgeStyle(picked)) {
+              savePatch(model, (next) => {
+                next.style = picked
+              })
+            }
+          }}
+        />
+      </row>
+    </settingsRow>
   )
 }
 
 function renderBadgeSection(model: SettingsPageModel): UiNode {
   return (
     <settingsList title="Badge">
+      {renderStyleRow(model)}
       {renderBadgeLabelRows(model)}
       {renderBadgeSwitchRows(model)}
     </settingsList>
@@ -458,6 +691,7 @@ export function renderSettingsPage(model: SettingsPageModel): UiNode {
   return (
     <col w="full" gap={12}>
       {renderConnectionSection(model)}
+      {model.settings.enabled ? renderPreviewSection(model) : null}
       {renderGeneralSection(model)}
       {model.settings.enabled ? renderEnabledSections(model) : null}
       {renderAboutSection(model)}

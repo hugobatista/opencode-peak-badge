@@ -1,3 +1,5 @@
+import { createBadgePalette, type BadgePalette } from "./badge-view"
+import { currentNow } from "./lib/core"
 import type { DebugInfo } from "./lib/format"
 import type { PeakBadgeSettings } from "./lib/settings"
 import { createSettingsActions, type SettingsActions } from "./settings-actions"
@@ -17,6 +19,7 @@ export type SettingsPageDeps = {
   readonly Toast: ToastService
   readonly Dialog: DialogService
   readonly System: SystemService
+  readonly Theme: ThemeService
 }
 
 export type SettingsPageController = {
@@ -25,27 +28,48 @@ export type SettingsPageController = {
   dispose(): void
 }
 
+type SettingsViewInfo = {
+  readonly palette: BadgePalette
+  readonly nowMs: number
+  readonly themeId: string
+  readonly reducedMotion: boolean
+}
+
 function buildModel(
   deps: SettingsPageDeps,
   editors: SettingsEditors,
   actions: SettingsActions,
-): SettingsPageModel {
+  view: View,
+): SettingsPageModel & SettingsViewInfo {
+  const settings = deps.getSettings()
+  const now = currentNow(settings.fakeTime, new Date(deps.System.Now()))
   return {
-    settings: deps.getSettings(),
+    settings,
     error: deps.getError(),
     version: deps.getVersion(),
     debugInfo: deps.getDebugInfo(),
     editors,
     actions,
     save: deps.save,
+    palette: createBadgePalette(deps.Theme),
+    nowMs: now.getTime(),
+    themeId: deps.Theme.Current().id,
+    reducedMotion: view.reducedMotion,
   }
 }
 
-function settingsVersion(model: SettingsPageModel, changedVersion: number, view: View): string {
+function settingsVersion(
+  model: SettingsPageModel & SettingsViewInfo,
+  changedVersion: number,
+  view: View,
+): string {
   return [
     "peak-badge-settings",
     changedVersion,
     view.dark ? "dark" : "light",
+    model.themeId,
+    model.reducedMotion ? "rm" : "motion",
+    model.nowMs,
     JSON.stringify(model.settings),
     model.error ?? "",
     model.version ?? "",
@@ -69,11 +93,11 @@ export function createSettingsPageController(
     Dialog: deps.Dialog,
     System: deps.System,
   })
-  const readModel = () => buildModel(deps, editors, actions)
+  const readModel = (view: View) => buildModel(deps, editors, actions, view)
 
   return {
     render(view: View): UiNode | null {
-      const model = readModel()
+      const model = readModel(view)
       const version = settingsVersion(model, deps.changed.Version(), view)
       return view.Memo("peak-badge-settings", version, () => renderSettingsPage(model))
     },

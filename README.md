@@ -16,11 +16,13 @@ surfaces; changes apply live.
 
 - TUI: footer badge for the session (`prompt.footer.status`) and Home
   (`home.footer.status`), plus a `/peak-badge` settings editor.
-- Desktop (OpenCode 2.6+): header chip for the session (`session.header`),
-  status strip on Home (`window.bottom`) and a **Settings → Peak Badge** page.
-  Hovering the badge shows when the peak state changes next, in local time. The
-  Desktop half is a zero-build Psychoscript folder (`gui/`) loaded from the local
-  sidecar.
+- Desktop (OpenCode 2.6+): a theme-aware session header pill (`session.header`),
+  a status strip on Home (`window.bottom`) and a **Settings → Peak Badge** page.
+  Peak shows an amber-tinted capsule, progress ring or pulsing dot; off-peak
+  stays quiet. Hovering the badge opens a rich tooltip with the model, a 24 h
+  timeline, the next change and remaining time. Settings include a live preview
+  and a 24 h timeline. The Desktop half is a zero-build Psychoscript folder
+  (`gui/`) loaded from the local sidecar.
 - Shared settings: the TUI and Desktop read and write the same server-stored
   object; an edit in either client updates the other.
 - Provider-agnostic; built-in rules cover DeepSeek models.
@@ -128,28 +130,40 @@ footer badge, or the Desktop header chip. To force a state, see
 
 ### Desktop surfaces
 
-- **Session:** `session.header` chip next to the context indicator. The active
+- **Session:** `session.header` pill next to the context indicator. The active
   timeline uses the composer model (`Composer.Model()`); a cached hidden timeline
-  uses the session's committed model. Compact headers show the icon only. The
-  exact order relative to native header actions is host-controlled; `order` only
-  sorts plugin contributions.
+  uses the session's committed model. Compact headers show only the indicator
+  (or the label for the Text only style). With **Show countdown in badge** and
+  **Progress ring** enabled, a `ui.progressCircle` ring shows the elapsed share
+  of the current peak/off-peak segment and the countdown uses `ui.metric`; with
+  the countdown off, the peak dot can pulse. The exact order relative to native
+  header actions is host-controlled; `order` only sorts plugin contributions.
 - **Home / draft:** `window.bottom` strip shown while no session is routed. It
   follows the active draft composer model from `Composer.Model()`. It is shown
   only when that model matches a tracking rule (or `alwaysShow` is on);
-  otherwise no badge is shown.
-- **Tooltip:** hovering the session chip or Home strip shows the next change in
-  your local clock, for example `Peak until 10:00` or
-  `Off-peak until Mon 01:00`. Without a predictable change it shows just
-  `Peak` / `Off-peak`.
-- The peak state uses the host's semantic warning color token on both surfaces
-  (`status-warning`); off-peak uses muted text. Colors follow the active
-  light/dark theme instead of hardcoded CSS variables.
+  otherwise no badge is shown. Wide strips add the next-change summary, a compact
+  24 h timeline and the current UTC clock; narrow strips keep the badge only.
+- **Tooltip:** hovering the session chip or Home strip shows a rich card with the
+  state, model, 24 h UTC peak-window timeline, next change in local and UTC time
+  (e.g. `11:00 local · 10:00 UTC`), remaining time and footer (weekdays only,
+  window count). Without a predictable change the next-change value shows
+  `None`.
+- **Appearance:** `style` selects Pill (tinted capsule in peak), Compact
+  (indicator and text, no capsule) or Text only (no leading indicator). The peak
+  state and tints derive from the host's semantic warning token
+  (`status-warning`) and resolved theme tokens; off-peak uses muted text. Colors
+  and gradients follow the active light/dark theme. Pulse and badge transitions
+  respect the host's reduced-motion preference.
 - The parent session chip aggregates running subagents. A subagent's own header
   follows that subagent's model.
-- **Settings → Peak Badge** edits the shared settings.
+- **Settings → Peak Badge** edits the shared settings and includes a live preview
+  of both states, a 24 h UTC timeline under Peak windows, the style segmented
+  control, and Progress ring / Pulse when peak switches.
 - Settings → Extensions → Plugins can disable the GUI.
 
-![Desktop session with the peak badge](docs/demo-desktop-session.png)
+![Desktop session with the peak badge and rich tooltip](docs/demo-desktop-session.png)
+
+![Desktop Home strip with the peak badge and rich tooltip](docs/demo-desktop-home.png)
 
 ### OpenCode V1 (legacy)
 
@@ -214,8 +228,11 @@ enable it to edit the other settings.
 | `labelOffPeak` | `"[OFF-PEAK]"` | Off-peak label. |
 | `subagents` | `true` | Include running subagent sessions; peak wins. |
 | `alwaysShow` | `false` | Show the main model even without a matching rule, using the top-level windows. |
+| `style` | `"pill"` | Desktop badge appearance: `pill`, `compact`, or `text`. |
 | `showModel` | `false` | Append the detected `provider/model` to the badge. |
 | `showCountdown` | `false` | Append the time remaining until the next peak/off-peak change to the badge (e.g. `2h15`). Off by default. |
+| `showRing` | `true` | Desktop: draw the elapsed share of the current window as a progress ring when the countdown is shown. |
+| `pulse` | `true` | Desktop: gently pulse the status dot while in peak when no ring is shown (off under reduced motion). |
 | `debug` | `false` | Write `[peak-badge]` diagnostic lines to the plugin log file on the server. |
 | `fakeTime` | unset | Fixed ISO timestamp for testing. Empty uses the real clock. |
 
@@ -327,9 +344,17 @@ logging setting at `false`.
   `1d 4h` (minutes are dropped once days show). It follows the same contributing
   rules as the tooltip, refreshes on `pollSeconds`, and is omitted when there is
   no predictable change (for example `windows: []`).
-- **Tooltips:** Desktop only. The next transition is computed from every
-  contributing rule (main model and subagents), so the tooltip can show a time
-  later than one model's own window end.
+- **Tooltips:** Desktop only. The rich tooltip and its 24 h timeline are computed
+  from every contributing rule (main model and subagents), so they can show a
+  time later than one model's own window end. The next-change row shows both the
+  local and UTC clock; the timeline itself is labelled UTC, matching the
+  configured windows. The plain tooltip text also names the next transition in
+  local time.
+- **Desktop appearance:** `style`, `showRing` and `pulse` only change the Desktop
+  rendering; the TUI keeps its text badge and can still edit the shared settings.
+  The progress ring is the elapsed share `(now - since) / (until - since)` of the
+  current aggregate peak/off-peak segment, and is hidden when there is no
+  predictable transition or the countdown is off.
 - **Peak hours:** UTC defaults are Mon–Fri 01:00–04:00 and 06:00–10:00, weekends
   off-peak. Defaults cover DeepSeek on OpenCode Go, OpenCode Zen and the DeepSeek
   direct API; add rules for any other provider/model.
@@ -415,15 +440,18 @@ globals. `bun run check:package` enforces that rule.
   settings controller, badge slots, poller, refresh signals and disposal.
 - `gui/contributions.ts`, `gui/constants.ts` — settings page, command and slot
   registrations plus shared IDs/titles/search entries.
-- `gui/badge.ts`, `gui/badge-slots.tsx` — badge view resolution and the
-  `session.header` / `window.bottom` renderers with shared presentation and memo
-  versions.
+- `gui/badge.ts`, `gui/badge-slots.tsx`, `gui/badge-view.tsx` — badge view
+  resolution, the `session.header` / `window.bottom` renderers, theme palette,
+  tinted pill/compact/text chip, timeline bar and rich tooltip with shared
+  presentation. The tooltip stays outside `view.Memo` and wraps in a row so the
+  host redeposits hover content and keeps its anchor key.
+- `gui/icons/` — plugin-local SVG icons for the style segmented control.
 - `gui/poller.ts` — tick and `task.delay`/`task.cancel` polling scheduler.
 - `gui/settings-page.tsx` — Desktop Settings → Peak Badge controller and memo.
 - `gui/settings-editors.ts` — `ctx.CreateEditor` bindings and window/model row
   editors with echo guards.
-- `gui/settings-sections.tsx` — settings page section renderers and shared
-  switch/field row helpers.
+- `gui/settings-sections.tsx` — settings page section renderers (live preview,
+  UTC timeline, style, appearance switches) and shared switch/field row helpers.
 - `gui/settings-actions.ts` — copy/reveal/clear/reset/retry actions and toasts.
 - `gui/settings-sync.ts` — Desktop `Server.RpcAsync`/`Server.OnEvent` sync:
   optimistic updates, debounce, echo guard, skipped-event refresh, per-server
@@ -434,8 +462,9 @@ globals. `bun run check:package` enforces that rule.
   normalization.
 - `gui/lib/contracts.ts` — pure settings/debug RPC schemas, ids and methods.
 - `gui/lib/format.ts` — pure `formatBytes` and `DebugInfo`.
-- `gui/lib/badge-display.ts` — pure tooltip/local-clock formatting and semantic
-  badge colors.
+- `gui/lib/badge-display.ts` — pure tooltip/local-clock formatting, semantic
+  badge colors, theme alpha tinting, timeline/schedule helpers and progress
+  calculations.
 - `gui/lib/rpc-wire.ts` — pure RPC response/event unwrapping and event-decision
   helpers.
 - `server/index.ts` — server part: stores settings in `ctx.storage` and exposes

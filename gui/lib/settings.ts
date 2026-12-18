@@ -16,6 +16,18 @@ import {
  * objects without a second shape. `pollSeconds` and `fakeTime` stay raw for the
  * same reason; resolveSettings normalizes them for the badge.
  */
+export type BadgeStyle = "pill" | "compact" | "text"
+
+export const BADGE_STYLES: readonly BadgeStyle[] = ["pill", "compact", "text"]
+
+export function isBadgeStyle(value: unknown): value is BadgeStyle {
+  return value === "pill" || value === "compact" || value === "text"
+}
+
+export function formatBadgeStyle(style: BadgeStyle): string {
+  return style === "pill" ? "Pill" : style === "compact" ? "Compact" : "Text only"
+}
+
 export type PeakBadgeSettings = {
   enabled: boolean
   models: string[]
@@ -26,10 +38,16 @@ export type PeakBadgeSettings = {
   labelOffPeak: string
   subagents: boolean
   alwaysShow: boolean
+  /** Desktop badge appearance. */
+  style: BadgeStyle
   /** Append the detected provider/model to the badge. */
   showModel: boolean
   /** Append the time until the next peak/off-peak change to the badge. */
   showCountdown: boolean
+  /** Desktop: draw the elapsed share of the current window as a progress ring. */
+  showRing: boolean
+  /** Desktop: gently pulse the status dot while in peak. */
+  pulse: boolean
   /** Write `[peak-badge]` diagnostic lines to the server log file. */
   debug: boolean
   fakeTime: string
@@ -43,8 +61,11 @@ export type ResolvedSettings = {
   pollSeconds: number
   subagents: boolean
   alwaysShow: boolean
+  style: BadgeStyle
   showModel: boolean
   showCountdown: boolean
+  showRing: boolean
+  pulse: boolean
   debug: boolean
   fakeTime: string | undefined
 }
@@ -61,8 +82,11 @@ export const DEFAULT_SETTINGS: PeakBadgeSettings = {
   labelOffPeak: "[OFF-PEAK]",
   subagents: true,
   alwaysShow: false,
+  style: "pill",
   showModel: false,
   showCountdown: false,
+  showRing: true,
+  pulse: true,
   debug: false,
   fakeTime: "",
 }
@@ -115,6 +139,7 @@ export function sanitizeSettings(value: unknown): PeakBadgeSettings {
   if (typeof value.labelOffPeak === "string") next.labelOffPeak = value.labelOffPeak
   if (typeof value.subagents === "boolean") next.subagents = value.subagents
   if (typeof value.alwaysShow === "boolean") next.alwaysShow = value.alwaysShow
+  if (isBadgeStyle(value.style)) next.style = value.style
   // Before 0.7.0 `debug` meant "show the model in the badge"; the new `debug`
   // is logging. A stored object without `showModel` is the old shape.
   if (typeof value.showModel === "boolean") {
@@ -124,6 +149,8 @@ export function sanitizeSettings(value: unknown): PeakBadgeSettings {
     next.showModel = value.debug
   }
   if (typeof value.showCountdown === "boolean") next.showCountdown = value.showCountdown
+  if (typeof value.showRing === "boolean") next.showRing = value.showRing
+  if (typeof value.pulse === "boolean") next.pulse = value.pulse
   if (typeof value.fakeTime === "string") next.fakeTime = value.fakeTime
 
   return next
@@ -148,8 +175,11 @@ export function resolveSettings(settings: PeakBadgeSettings): ResolvedSettings {
     pollSeconds: Number.isFinite(poll) && poll >= 1 ? poll : DEFAULT_POLL_SECONDS,
     subagents: settings.subagents,
     alwaysShow: settings.alwaysShow,
+    style: isBadgeStyle(settings.style) ? settings.style : DEFAULT_SETTINGS.style,
     showModel: settings.showModel,
     showCountdown: settings.showCountdown,
+    showRing: settings.showRing,
+    pulse: settings.pulse,
     debug: settings.debug,
     fakeTime: settings.fakeTime.trim() || undefined,
   }
