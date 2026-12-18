@@ -374,7 +374,7 @@ function renderDebugClearRow(model: SettingsPageModel): UiNode {
     <settingsRow
       id="peak-badge-debug-clear"
       title="Clear debug log"
-      description="Remove the current debug log file. The next debug line creates it again."
+      description="Remove the debug log and its rotated backup. The next debug line creates it again."
     >
       <button
         text="Clear"

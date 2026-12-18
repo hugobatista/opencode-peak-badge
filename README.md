@@ -234,8 +234,9 @@ tokens or credentials.
 
 The file is capped at 1 MiB and rotated to `debug.log.1`. The Desktop **Debug**
 section shows its server-side path and can copy, reveal or clear it; the TUI
-dialog shows the same path and can clear it. Debug RPC writes, including
-warnings and errors, are recorded even when debug logging is off.
+dialog shows the same path and can clear it. Clearing removes the active log and
+its rotated backup. Debug RPC writes, including warnings and errors, are
+recorded even when debug logging is off.
 
 ### Model matching
 

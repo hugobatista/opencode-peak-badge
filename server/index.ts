@@ -19,8 +19,12 @@ export default Plugin.define({
       await ctx.storage.set("settings", settings)
     }
 
-    function debugLog(message: string, value?: Record<string, unknown>): void {
-      if (!settings.debug) return
+    function debugLog(
+      message: string,
+      value?: Record<string, unknown>,
+      enabled = settings.debug,
+    ): void {
+      if (!enabled) return
       let details: string | undefined
       if (value !== undefined) {
         try {
@@ -53,11 +57,12 @@ export default Plugin.define({
         return { settings: saved }
       },
       reset: async () => {
+        const debugWasEnabled = settings.debug
         await ctx.storage.remove("settings")
         const saved = sanitizeSettings(undefined)
         settings = saved
         await notify?.(saved)
-        debugLog("settings reset")
+        debugLog("settings reset", undefined, debugWasEnabled)
         return { settings: saved }
       },
       version: async () => ({ version: PLUGIN_VERSION }),

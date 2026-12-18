@@ -108,6 +108,9 @@ function applyServer(rt: SyncRuntime, next: PeakBadgeSettings): void {
   rt.state.error = undefined
   rt.options.onSettings?.(rt.state.settings)
   fireChange(rt)
+  // Server writes (settings saves/resets) append to the debug log; refresh
+  // its size after confirmed server values land so the Debug row stays current.
+  void refreshDebugInfo(rt)
 }
 
 function cancelSaveTimer(state: SyncState): void {

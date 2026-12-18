@@ -168,7 +168,7 @@ export async function openPeakBadgeSettings(ctx: Context, state: SettingsDialogS
         {
           title: "Clear debug log",
           value: "debugClear",
-          description: "Remove the current debug log file",
+          description: "Remove the debug log and its rotated backup",
           category: "Debug",
         },
         {

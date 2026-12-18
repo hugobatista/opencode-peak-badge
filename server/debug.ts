@@ -99,10 +99,13 @@ export function debugSize(): number {
 }
 
 export function clearDebug(): void {
-  try {
-    rmSync(debugPath(), { force: true })
-  } catch {
-    // Clearing is best effort too.
+  const path = debugPath()
+  for (const target of [path, `${path}.1`]) {
+    try {
+      rmSync(target, { force: true })
+    } catch {
+      // Clearing is best effort too.
+    }
   }
   bytes = 0
 }
