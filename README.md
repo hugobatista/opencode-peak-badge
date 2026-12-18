@@ -16,9 +16,11 @@ surfaces; changes apply live.
 
 - TUI: footer badge for the session (`prompt.footer.status`) and Home
   (`home.footer.status`), plus a `/peak-badge` settings editor.
-- Desktop: header chip for the session (`session.header`), status strip on Home
-  (`window.bottom`) and a **Settings → Peak Badge** page. Hovering the badge
-  shows when the peak state changes next, in local time.
+- Desktop (OpenCode 2.6+): header chip for the session (`session.header`),
+  status strip on Home (`window.bottom`) and a **Settings → Peak Badge** page.
+  Hovering the badge shows when the peak state changes next, in local time. The
+  Desktop half is a zero-build Psychoscript folder (`gui/`) loaded from the local
+  sidecar.
 - Shared settings: the TUI and Desktop read and write the same server-stored
   object; an edit in either client updates the other.
 - Provider-agnostic; built-in rules cover DeepSeek models.
@@ -30,9 +32,22 @@ surfaces; changes apply live.
 
 ## Requirements
 
-- **OpenCode 2.4.2 or newer.** The TUI and Desktop use the V2 plugin API; the
-  desktop GUI requires 2.4.2+ and targets 2.4.2. The GUI plugin API is experimental.
+- **OpenCode 2.6.0 or newer.** The Desktop GUI is a zero-build Psychoscript
+  folder (`gui/plugin.toml` + `gui/init.tsx`) and requires OpenCode Desktop 2.6+.
+  The server and TUI parts use the normal 2.6 host APIs.
 - **Bun** for development.
+
+OpenCode `2.4.4`–`2.5.x` is supported only by the frozen legacy release
+`0.8.0`; OpenCode V1 uses `0.3.0`. See the compatibility table below.
+
+| OpenCode | Plugin release | GUI |
+|---|---|---|
+| 1.x | `0.3.0` (frozen) | legacy V1 TUI |
+| 2.4.4 – 2.5.x | `0.8.0` (frozen, exact pin) | legacy Solid/Vite GUI (`dist/gui-experimental.cjs`) |
+| 2.6.x+ | `0.9.0`+ | zero-build Psychoscript `gui/` folder |
+
+There is no dual GUI in one package: `0.9.0` requires OpenCode `>=2.6.0`, and
+`0.8.0` remains the last release for OpenCode `<2.6`.
 
 ## Install
 
@@ -61,8 +76,51 @@ part from the connected server, and the shared settings need the plugin's server
 part. `cli.json` is only for TUI-only plugins.
 
 OpenCode reloads plugins when config changes; `/reload` forces a full reload. A
-package update may need a client restart (Desktop loads the GUI bundle from the
-installed package).
+package update may need a client restart. The Desktop loads its Psychoscript GUI
+from the local sidecar only, so install the package on the local sidecar too (a
+remote server gets the server/TUI parts, not the Desktop GUI). On first launch of
+the 0.9.0 GUI, approve the plugin trust prompt; see
+[Permissions and trust](#permissions-and-trust) for the requested capability and
+[Updating and service cache](#updating-and-service-cache) for export-changing
+updates.
+
+### Permissions and trust
+
+`gui/plugin.toml` requests only the capabilities the plugin needs:
+
+| Capability | Used for |
+|---|---|
+| `server-write` | Desktop GUI calls through `Server.RpcAsync` to the plugin's server RPCs: `peak-badge.settings` (`get`/`set`/`reset`/`version`) to share settings with the TUI, and `peak-badge.debug` (`info`/`clear`) to read or clear the debug log. It also listens for the server's `rpc.peak-badge.settings.updated` event so external edits apply live. |
+
+No other capabilities are requested (no workspace writes, process spawn, direct
+network access, terminal, secrets, embeds, auxiliary windows, microphone,
+clipboard reads or power control).
+
+Desktop asks you to enable the plugin on first load and lists the GUI folder
+provenance plus the requested capabilities. Approval is tied to the SHA-256 hash
+of the files in `gui/`: changing any GUI file asks again. Disable or remove the
+plugin in **Settings → Extensions → Plugins** (or
+`opencode plugin remove opencode-peak-badge`).
+
+### Updating and service cache
+
+OpenCode's background service caches package entrypoints from `package.json` at
+startup. After updating a package whose `exports` or GUI target changed — in
+particular upgrading from the legacy 2.5 package (`dist/gui-experimental.cjs`)
+to 0.9.0 (`gui/plugin.toml`) while OpenCode 2.6 was already running — restart the
+background service:
+
+```sh
+opencode service restart
+```
+
+Or stop/start the service or app completely, then reopen/reload Desktop.
+Restarting only the Desktop window does not refresh the cached entrypoints.
+While the cache is stale, Desktop shows no Peak Badge GUI or settings page and
+the logs report `ignoring invalid ./gui-experimental export` or
+`Unsupported ./gui-experimental target: …/dist/gui-experimental.cjs`. Edits to
+`gui/` source alone do not need this restart; changed GUI files only ask for
+trust again.
 
 Verify with a tracked model (for example `opencode-go/deepseek-v4-flash`): the TUI
 footer badge, or the Desktop header chip. To force a state, see
@@ -71,20 +129,21 @@ footer badge, or the Desktop header chip. To force a state, see
 ### Desktop surfaces
 
 - **Session:** `session.header` chip next to the context indicator. The active
-  timeline uses `composer.model()`; a cached hidden timeline uses the committed
-  model. Compact headers show the icon only. The exact order relative to native
-  header actions is host-controlled; `order` only sorts plugin contributions.
+  timeline uses the composer model (`Composer.Model()`); a cached hidden timeline
+  uses the session's committed model. Compact headers show the icon only. The
+  exact order relative to native header actions is host-controlled; `order` only
+  sorts plugin contributions.
 - **Home / draft:** `window.bottom` strip shown while no session is routed. It
-  uses `client.model.default()`. The Desktop keeps the Home/draft model choice in
-  local storage that plugins cannot read, so the strip may differ from the picker
-  until the first prompt starts a session; after that, the session chip is
-  authoritative.
+  follows the active draft composer model from `Composer.Model()`. It is shown
+  only when that model matches a tracking rule (or `alwaysShow` is on);
+  otherwise no badge is shown.
 - **Tooltip:** hovering the session chip or Home strip shows the next change in
   your local clock, for example `Peak until 10:00` or
   `Off-peak until Mon 01:00`. Without a predictable change it shows just
   `Peak` / `Off-peak`.
-- The peak state is orange on both surfaces. The shade follows the active
-  light/dark theme so the label keeps AA contrast on the default surfaces.
+- The peak state uses the host's semantic warning color token on both surfaces
+  (`status-warning`); off-peak uses muted text. Colors follow the active
+  light/dark theme instead of hardcoded CSS variables.
 - The parent session chip aggregates running subagents. A subagent's own header
   follows that subagent's model.
 - **Settings → Peak Badge** edits the shared settings.
@@ -94,7 +153,7 @@ footer badge, or the Desktop header chip. To force a state, see
 
 ### OpenCode V1 (legacy)
 
-`0.3.0` is the last V1-compatible release; npm `latest` is V2. Pin it:
+`0.3.0` is the last V1-compatible release; npm `latest` is 2.6+. Pin it:
 
 ```sh
 opencode plugin opencode-peak-badge@opencode-v1 --global
@@ -105,6 +164,23 @@ Or in `~/.config/opencode/tui.json`:
 ```jsonc
 { "plugin": ["opencode-peak-badge@opencode-v1"] }
 ```
+
+### OpenCode 2.4–2.5 (legacy GUI)
+
+`0.8.0` is the last release with the legacy Solid/Vite Desktop GUI. It is frozen
+for OpenCode `2.4.4`–`2.5.x`; pin it exactly:
+
+```sh
+opencode plugin add opencode-peak-badge@0.8.0
+```
+
+Or in `opencode.json(c)`:
+
+```jsonc
+{ "plugins": ["opencode-peak-badge@0.8.0"] }
+```
+
+Do not use `0.9.0` on OpenCode `<2.6`; its Psychoscript GUI requires 2.6+.
 
 ## Settings
 
@@ -118,7 +194,10 @@ the Desktop updates the TUI badge, and a save in the TUI updates the Desktop.
 
 The TUI has no plugin settings page in its native Settings screen; the command
 opens the host's select/prompt/confirm dialogs. Both editors change the same
-object. Both show the installed plugin version in their **About** entry. When the plugin is disabled, only **General → Enabled** and **About** remain; enable it to edit the other settings.
+object. Both show the installed plugin version in their **About** entry: the TUI
+reads it from the package, and the Desktop reads it from the server's `version`
+RPC. When the plugin is disabled, only **General → Enabled** and **About** remain;
+enable it to edit the other settings.
 
 ![Desktop Settings → Peak Badge page](docs/demo-desktop-settings.png)
 
@@ -144,8 +223,9 @@ object. Both show the installed plugin version in their **About** entry. When th
 
 ### Debug log
 
-**Debug logging** writes badge resolution, settings changes and errors to a
-per-user file. It never includes prompts, command output, tokens or credentials.
+**Debug logging** writes settings changes and any diagnostic lines the clients
+or server report to a per-user file. It never includes prompts, command output,
+tokens or credentials.
 
 - Linux: `$XDG_STATE_HOME/opencode/peak-badge/debug.log`, falling back to
   `~/.local/state/opencode/peak-badge/debug.log`.
@@ -154,8 +234,8 @@ per-user file. It never includes prompts, command output, tokens or credentials.
 
 The file is capped at 1 MiB and rotated to `debug.log.1`. The Desktop **Debug**
 section shows its server-side path and can copy, reveal or clear it; the TUI
-dialog shows the same path and can clear it. Errors are written even when debug
-logging is off.
+dialog shows the same path and can clear it. Debug RPC writes, including
+warnings and errors, are recorded even when debug logging is off.
 
 ### Model matching
 
@@ -180,6 +260,11 @@ re:^opencode/deepseek
 
 - Settings are **per server**. A TUI connected to a different server sees that
   server's settings.
+- The Desktop GUI loads only from the local sidecar, so Desktop settings and
+  badges target the window's active server. A remote server with the plugin
+  installed still provides its server and TUI parts, but the Desktop GUI does not
+  load there; a Desktop window showing a session from a remote server without the
+  plugin server part shows a connection warning in Settings and uses defaults.
 - Removing the plugin leaves the stored settings in the server's KV; reset them
   before uninstalling if you want a clean slate.
 - If the server is unreachable, clients keep the last known settings (or the
@@ -200,17 +285,38 @@ The old `debug` setting (append `provider/model` to the badge) is renamed to
 `showModel` maps its `debug` flag to `showModel` and starts the new `debug`
 logging setting at `false`.
 
+### Breaking change in 0.9.0
+
+- **Desktop GUI replaced.** The legacy Solid/Vite bundle
+  (`dist/gui-experimental.cjs`) is gone. OpenCode 2.6+ loads the zero-build
+  Psychoscript folder `gui/` (`gui/plugin.toml` + `gui/init.tsx`). There is no
+  dual GUI in one package; OpenCode `2.4.4`–`2.5.x` must stay on the frozen
+  `0.8.0` release (`opencode plugin add opencode-peak-badge@0.8.0`).
+- **Requirement change:** `0.9.0` requires OpenCode `>=2.6.0` (Desktop 2.6+ for
+  the GUI). Server-stored settings keep the same shape and are preserved on
+  upgrade; the old stored `debug`/`showModel` migration still applies.
+- **Trust prompt and capability:** the Desktop GUI declares
+  `capabilities = ["server-write"]` for settings/debug RPCs; approve the trust
+  prompt on first load. See [Permissions and trust](#permissions-and-trust).
+- **Local-sidecar GUI:** Desktop reads the GUI only from the local sidecar; see
+  [Scope](#scope).
+- **Visual adaptation:** the Desktop page uses the host's settings list/row
+  controls and semantic theme tokens. The peak badge color uses
+  `status-warning` instead of the removed `--v2-orange-*` CSS variables.
+
 ## Behavior
 
 - **TUI model source:** committed session model, plus the uncommitted picker
   selection from `$XDG_STATE_HOME/opencode/model.json`. A committed model wins;
   Home uses the pick, then `client.model.default()`.
-- **Desktop draft model:** not exposed to plugins. Until the first prompt starts
-  a session, the Home strip uses `client.model.default()`, which can differ from
-  the model chosen in the Home/draft picker.
-- **Subagents:** running descendants from `data.session.family()`; peak wins.
-  Setting `subagents` to false ignores them; `alwaysShow` only affects the main
-  model.
+- **Desktop model source:** the active session header uses the composer model
+  (`Composer.Model()`) when the timeline is on screen, else the session's
+  committed model. The Home/draft strip follows the draft composer model when
+  that model has a matching rule (or `alwaysShow` is on); otherwise no badge is
+  shown.
+- **Subagents:** running descendant sessions from the host `Sessions` service;
+  peak wins. Setting `subagents` to false ignores them; `alwaysShow` only affects
+  the main model.
 - **Countdown:** optional suffix showing the time remaining until the next
   peak/off-peak transition, e.g. `[PEAK] 2h15` means peak ends in 2 hours
   15 minutes and `[OFF-PEAK] 45m` means peak starts in 45 minutes. The TUI has
@@ -262,26 +368,93 @@ before removing the plugin if desired.
 
 ```sh
 bun install
-bun run typecheck   # TUI + GUI TypeScript configs
-bun test            # core, settings, server RPC and mocked TUI tests
-bun run build       # dist/tui.js, dist/server.js, dist/gui-experimental.cjs
+bun run typecheck   # server/TUI + gui/tsconfig.json
+bun test            # core, settings, RPC/wire helpers, server and TUI tests
+bun run build       # dist/tui.js, dist/server.js + declarations; gui/ stays source
+bun run check:package
+bun run check:tarball
 ```
 
-Local development: build, add the absolute repository directory to
-`opencode.json(c)`, then reload. A local directory with `name` and `exports`
-resolves `./tui`, `.` (server) and `./gui-experimental`; Desktop needs
-`dist/gui-experimental.cjs`. A TUI-only local entry has no server part, so it
-uses the defaults and the `/peak-badge` editor cannot persist changes.
+The Desktop GUI is a zero-build Psychoscript folder: `gui/plugin.toml` and
+`gui/init.tsx` are loaded directly by OpenCode 2.6+; there is no Vite step and no
+`dist/gui-experimental.cjs`. The package exports the GUI through
+`./gui-experimental` → `./gui/plugin.toml`.
 
-- `src/core.ts` — pure rules, badge/subagent resolution and the fake-time clock.
-- `src/settings.ts` — shared settings model, defaults, validation and normalization.
-- `src/rpc.ts` — RPC contract between the server and both clients.
-- `src/server.ts` — server part: stores settings and exposes `get`/`set`/`reset`.
-- `src/index.tsx` — TUI part (`id: peak-badge`) and `/peak-badge` command.
-- `src/tui-settings.ts` — TUI dialog editor.
-- `src/gui.tsx` — Desktop part (`session.header` chip + `window.bottom` + settings page).
-- `src/settings-page.tsx` — Desktop settings page.
-- `scripts/build.ts` — TUI and server bundles; `vite.config.ts` — GUI CJS bundle.
+Local development:
+
+1. `bun run build` (TUI/server bundles + declarations).
+2. Add the absolute repository directory to `opencode.json(c)` and reload, or
+   iterate on the GUI directly with
+   `opencode-desktop --plugin-dir /abs/path/to/opencode-peak-badge/gui --plugin-hot`.
+3. If you changed `package.json` `exports`/the GUI target while an OpenCode
+   background service is running, restart it (`opencode service restart`); see
+   [Updating and service cache](#updating-and-service-cache).
+4. Approve the Desktop trust prompt (`server-write`) once; each changed GUI file
+   changes the trust hash and asks again.
+
+OpenCode resolves a local plugin directory through `package.json` exports (`"."`
+→ server, `./tui` → TUI, `./gui-experimental` → `gui/plugin.toml`); the root
+`tui.tsx` is a dev-only re-export of `tui/index.tsx` for directory loading. A
+TUI-only local entry has no server part, so it uses defaults and `/peak-badge`
+cannot persist changes.
+
+### Layout and shared pure kernel
+
+The Desktop host reads, hashes and imports only files inside the manifest folder
+(`gui/`). Pure logic used by both the Desktop GUI and the server/TUI therefore
+lives in `gui/lib/` so there is one source of truth; `server/` and `tui/` import
+it with relative paths. `gui/lib/` must stay pure: relative imports only, no
+`node:*`/`bun:*`, `@opencode/*`, `effect`, `solid-js`, DOM or `process`/`Bun`
+globals. `bun run check:package` enforces that rule.
+
+- `gui/plugin.toml` — Psychoscript manifest (`id`, version synced with
+  `package.json`, contract `1.21`, entry `init.tsx`, `capabilities =
+  ["server-write"]`).
+- `gui/init.tsx`, `gui/window.ts` — Desktop entry and wiring: services, sync,
+  settings controller, badge slots, poller, refresh signals and disposal.
+- `gui/contributions.ts`, `gui/constants.ts` — settings page, command and slot
+  registrations plus shared IDs/titles/search entries.
+- `gui/badge.ts`, `gui/badge-slots.tsx` — badge view resolution and the
+  `session.header` / `window.bottom` renderers with shared presentation and memo
+  versions.
+- `gui/poller.ts` — tick and `task.delay`/`task.cancel` polling scheduler.
+- `gui/settings-page.tsx` — Desktop Settings → Peak Badge controller and memo.
+- `gui/settings-editors.ts` — `ctx.CreateEditor` bindings and window/model row
+  editors with echo guards.
+- `gui/settings-sections.tsx` — settings page section renderers and shared
+  switch/field row helpers.
+- `gui/settings-actions.ts` — copy/reveal/clear/reset/retry actions and toasts.
+- `gui/settings-sync.ts` — Desktop `Server.RpcAsync`/`Server.OnEvent` sync:
+  optimistic updates, debounce, echo guard, skipped-event refresh, per-server
+  generation tokens.
+- `gui/api.ts` — RPC/debug wrappers for the Desktop GUI.
+- `gui/lib/core.ts` — pure rules, badge/subagent resolution and fake-time clock.
+- `gui/lib/settings.ts` — shared settings model, defaults, validation and
+  normalization.
+- `gui/lib/contracts.ts` — pure settings/debug RPC schemas, ids and methods.
+- `gui/lib/format.ts` — pure `formatBytes` and `DebugInfo`.
+- `gui/lib/badge-display.ts` — pure tooltip/local-clock formatting and semantic
+  badge colors.
+- `gui/lib/rpc-wire.ts` — pure RPC response/event unwrapping and event-decision
+  helpers.
+- `server/index.ts` — server part: stores settings in `ctx.storage` and exposes
+  `get`/`set`/`reset`/`version` plus the debug RPC.
+- `server/rpc.ts`, `server/debug-rpc.ts` — host-bound `Rpc.define(...)` bindings
+  of the pure contracts.
+- `server/debug.ts` — server debug log file (rotation, private file modes).
+- `tui/index.tsx` — TUI part (`id: peak-badge`), `/peak-badge` command, slots and
+  timers.
+- `tui/settings-dialog.ts` — TUI dialog editor.
+- `tui/settings-client.ts`, `tui/debug-client.ts` — TUI RPC clients
+  (`@opencode/client`).
+- `tui/rpc.ts` — local TUI `Rpc.define(...)` bindings of the pure contracts.
+- `version.ts` — shared server/TUI package version source.
+- `scripts/build.ts` — Bun builds for TUI/server and declaration emission; the
+  GUI ships as source.
+
+The last legacy GUI release (`0.8.0`) and its `dist/gui-experimental.cjs` bundle
+are frozen on npm for OpenCode `<2.6`; this repository does not maintain a Vite
+or dual-GUI build.
 
 Run the [pre-release checklist](CONTRIBUTING.md#pre-release-checklist) before
 publishing.

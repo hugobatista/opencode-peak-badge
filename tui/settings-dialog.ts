@@ -1,7 +1,7 @@
 import type { Context } from "@opencode/plugin/tui/context"
-import type { WindowSpec } from "./core"
-import { formatBytes, type DebugInfo } from "./debug-client"
-import { PLUGIN_VERSION } from "./version"
+import type { WindowSpec } from "../gui/lib/core"
+import { formatBytes, type DebugInfo } from "../gui/lib/format"
+import { PLUGIN_VERSION } from "../version"
 import {
   formatModels,
   formatWindows,
@@ -11,7 +11,7 @@ import {
   isValidPollSeconds,
   onOff,
   type PeakBadgeSettings,
-} from "./settings"
+} from "../gui/lib/settings"
 
 /** The state the settings dialog reads and writes. */
 export type SettingsDialogState = {

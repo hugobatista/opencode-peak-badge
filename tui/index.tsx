@@ -13,11 +13,11 @@ import {
   runningSubagentRefs,
   type BadgeState,
   type ModelRef,
-} from "./core"
+} from "../gui/lib/core"
 import { createSettingsSync } from "./settings-client"
-import { resolveSettings, sanitizeSettings, type PeakBadgeSettings } from "./settings"
+import { resolveSettings, sanitizeSettings, type PeakBadgeSettings } from "../gui/lib/settings"
 import { createDebugClient, type DebugInfo } from "./debug-client"
-import { openPeakBadgeSettings, type SettingsDialogState } from "./tui-settings"
+import { openPeakBadgeSettings, type SettingsDialogState } from "./settings-dialog"
 
 type BadgeView = { state: BadgeState | undefined; model: ModelRef | undefined }
 

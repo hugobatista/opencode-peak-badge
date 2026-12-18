@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { DEFAULT_MODELS, DEFAULT_WINDOWS, type ModelEntrySpec, type WindowSpec } from "../src/core"
+import { DEFAULT_MODELS, DEFAULT_WINDOWS, type ModelEntrySpec, type WindowSpec } from "../gui/lib/core"
 import {
   DEFAULT_SETTINGS,
   defaultSettings,
@@ -17,7 +17,7 @@ import {
   resolveSettings,
   sanitizeSettings,
   settingsFromEnvelope,
-} from "../src/settings"
+} from "../gui/lib/settings"
 
 describe("default settings", () => {
   test("sanitizeSettings(undefined) returns the built-ins", () => {

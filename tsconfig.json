@@ -14,6 +14,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node", "bun"]
   },
-  "include": ["src", "test", "tui.tsx", "vite.config.ts"],
-  "exclude": ["src/gui.tsx", "src/settings-page.tsx", "src/debug-section.tsx"]
+  "include": ["server", "tui", "gui/lib", "test", "tui.tsx", "version.ts"]
 }

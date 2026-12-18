@@ -1,6 +1,6 @@
 {
   "name": "opencode-peak-badge",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "OpenCode plugin for TUI and Desktop: live [PEAK]/[OFF-PEAK] badge for any model with configured peak hours. Provider-agnostic; ships with DeepSeek defaults.",
   "type": "module",
   "license": "MIT",
@@ -25,13 +25,14 @@
     "peak-hours"
   ],
   "engines": {
-    "opencode": ">=2.4.4"
+    "opencode": ">=2.6.0"
   },
   "publishConfig": {
     "access": "public"
   },
   "files": [
     "dist",
+    "gui",
     "README.md",
     "LICENSE"
   ],
@@ -46,36 +47,34 @@
       "import": "./dist/tui.js",
       "default": "./dist/tui.js"
     },
-    "./gui-experimental": "./dist/gui-experimental.cjs"
+    "./gui-experimental": "./gui/plugin.toml"
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "bun node_modules/typescript/lib/tsc.js --noEmit && bun node_modules/typescript/lib/tsc.js -p tsconfig.gui.json --noEmit",
+    "typecheck": "bun node_modules/typescript/lib/tsc.js --noEmit && bun node_modules/typescript/lib/tsc.js -p gui/tsconfig.json --noEmit",
     "check:host": "bash scripts/check-host.sh",
     "check:package": "bun run scripts/check-package.ts",
     "check:tarball": "bun run scripts/check-tarball.ts",
-    "build": "bun run build:tui && bun run build:gui",
+    "build": "bun run build:tui",
     "build:tui": "bun run scripts/build.ts",
-    "build:gui": "bun node_modules/vite/bin/vite.js build",
     "prepublishOnly": "bun run typecheck && bun test && bun run build && bun run check:package && bun run check:tarball"
   },
   "peerDependencies": {
-    "@opencode/plugin": ">=2.4.2",
-    "@opencode/theme": ">=2.4.2",
+    "@opencode/plugin": ">=2.6.0",
+    "@opencode/theme": ">=2.6.0",
     "@opentui/core": ">=0.8.0",
     "@opentui/solid": ">=0.8.0",
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.4.4",
-    "@opencode/theme": "2.4.4",
+    "@opencode/client": "2.6.3",
+    "@opencode/plugin": "2.6.3",
+    "@opencode/theme": "2.6.3",
     "@opentui/core": "0.9.9",
     "@opentui/solid": "0.9.10",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.11",
     "solid-js": "1.9.20",
-    "typescript": "^7.0.0",
-    "vite": "^8.4.0",
-    "vite-plugin-solid": "^2.11.17"
+    "typescript": "^7.0.0"
   }
 }

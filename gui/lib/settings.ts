@@ -91,7 +91,9 @@ function isWindowSpec(value: unknown): value is WindowSpec {
 
 function isWindowList(value: unknown): value is WindowSpec[] {
   return Array.isArray(value) && value.every(isWindowSpec)
-}/**
+}
+
+/**
  * Fills missing or invalid fields with defaults. Used by the server when it
  * reads storage and by both clients when they receive an RPC payload, so a
  * partial or older value can never break a badge.

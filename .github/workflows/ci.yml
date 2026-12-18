@@ -6,7 +6,10 @@ on:
     paths:
       - '**.ts'
       - '**.tsx'
+      - 'gui/**'
       - 'test/**'
+      - 'scripts/**'
+      - 'tsconfig*.json'
       - 'package.json'
       - 'bun.lock'
       - '.github/workflows/**'
@@ -78,6 +81,14 @@ jobs:
     name: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: minimum
+            host_version: "2.6.0"
+          - label: latest
+            host_version: ""
 
     steps:
       - name: Echo current date and time
@@ -94,7 +105,8 @@ jobs:
         id: host
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/host-bun.sh
+          OPENCODE_HOST_VERSION: ${{ matrix.host_version }}
+        run: bash scripts/host-bun.sh "$OPENCODE_HOST_VERSION"
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -110,7 +122,7 @@ jobs:
         env:
           OPENCODE_VERSION: ${{ steps.host.outputs.opencode }}
         run: |
-          echo "OpenCode $OPENCODE_VERSION / Bun $(bun --version)" >> "$GITHUB_STEP_SUMMARY"
+          echo "OpenCode $OPENCODE_VERSION (${{ matrix.label }}) / Bun $(bun --version)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -119,6 +131,9 @@ jobs:
         env:
           OPENCODE_VERSION: ${{ steps.host.outputs.opencode }}
         run: bash scripts/host-sdk.sh "$OPENCODE_VERSION"
+
+      - name: Type check
+        run: bun run typecheck
 
       - name: Build
         run: bun run build

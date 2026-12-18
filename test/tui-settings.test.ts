@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import type { Context } from "@opencode/plugin/tui/context"
-import type { DebugInfo } from "../src/debug-client"
-import { sanitizeSettings, type PeakBadgeSettings } from "../src/settings"
-import { openPeakBadgeSettings, type SettingsDialogState } from "../src/tui-settings"
-import { PLUGIN_VERSION } from "../src/version"
+import type { DebugInfo } from "../gui/lib/format"
+import { sanitizeSettings, type PeakBadgeSettings } from "../gui/lib/settings"
+import { openPeakBadgeSettings, type SettingsDialogState } from "../tui/settings-dialog"
+import { PLUGIN_VERSION } from "../version"
 
 type Responses = {
   selects: Array<string | number | undefined>

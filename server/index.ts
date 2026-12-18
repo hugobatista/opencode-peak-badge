@@ -1,8 +1,9 @@
 import { Plugin } from "@opencode/plugin"
+import { sanitizeSettings, settingsFromEnvelope, type PeakBadgeSettings } from "../gui/lib/settings"
+import { PLUGIN_VERSION } from "../version"
 import { PeakBadgeDebugRpc } from "./debug-rpc"
 import { clearDebug, debugPath, debugSize, writeDebug } from "./debug"
 import { PeakBadgeSettingsRpc } from "./rpc"
-import { sanitizeSettings, settingsFromEnvelope, type PeakBadgeSettings } from "./settings"
 
 // The server stores the single shared settings object and exposes it over RPC.
 // Keeping it here, in the server's plugin storage, lets the TUI and every
@@ -59,6 +60,7 @@ export default Plugin.define({
         debugLog("settings reset")
         return { settings: saved }
       },
+      version: async () => ({ version: PLUGIN_VERSION }),
     })
 
     notify = (next) => registration.events.emit("updated", { settings: next })

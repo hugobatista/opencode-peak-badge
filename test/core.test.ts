@@ -16,7 +16,7 @@ import {
   resolveRules,
   runningSubagentRefs,
   type ModelRef,
-} from "../src/core"
+} from "../gui/lib/core"
 
 const windows = parseWindows([["01:00", "04:00"], ["06:00", "10:00"]])
 const d = (iso: string) => new Date(iso)
