@@ -2,13 +2,12 @@
 // through Server.RpcAsync; the GUI never imports @opencode/client or Rpc.define.
 
 import { debugContract, settingsContract } from "./lib/contracts"
+import { errorMessage } from "./lib/errors"
 import type { DebugInfo } from "./lib/format"
 import { extractSettingsEnvelope, unwrapRpcResponse, type RpcResponseLike } from "./lib/rpc-wire"
 import { settingsFromEnvelope, type PeakBadgeSettings } from "./lib/settings"
 
-export function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
+export { errorMessage } from "./lib/errors"
 
 async function call<T>(
   Server: ServerService,
