@@ -89,8 +89,10 @@ Manual Desktop check when preparing a release (OpenCode Desktop 2.6+):
    section matches `gui/plugin.toml`, and check the header chip, Home strip,
    tooltip, Settings page load/save/reset, debug path/copy/reveal/clear and About
    version.
-4. Verify settings shared with the TUI in both directions and that the GUI loads
-   from the local sidecar only.
+4. Verify settings shared with the TUI in both directions locally. On OpenCode
+   2.6.7+, also verify the GUI when served by a remote `opencode serve` or
+   OpenCode Web: it must load without a wildcard event error and stay scoped to
+   its origin server (hub plugins stay confined to the hub).
 
 Do not publish, tag or create a release without explicit authorization.
 

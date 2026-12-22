@@ -335,7 +335,7 @@ function startSync(rt: SyncRuntime): void {
   state.targetServerKey = currentTarget(rt)
   const { Server, Sessions, Servers } = rt.options
   state.connections.push(
-    Server.OnEvent(`rpc.${settingsContract.id}.updated`, { server: "*" }).Connect((event) =>
+    Server.OnEvent(`rpc.${settingsContract.id}.updated`).Connect((event) =>
       handleSettingsEvent(rt, event),
     ),
     Server.Connected.Connect((connected) => {

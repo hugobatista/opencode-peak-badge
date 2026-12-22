@@ -159,8 +159,18 @@ re:^opencode/deepseek
 
 ### Scope
 
-- Settings are per server. Desktop loads its GUI only from the local sidecar;
-  remote servers provide server/TUI parts but Desktop there warns and uses defaults.
+- Settings are per server. On OpenCode 2.6.7+ the GUI is served by the active
+  server: Desktop reads local-path plugins from its local sidecar and
+  server-delivered plugins from the active remote server, and OpenCode Web
+  loads the page server's copy. On 2.6.0 to 2.6.6 only the local sidecar loads
+  the GUI, so remote sessions show a connection warning and use defaults.
+- Server-delivered GUI plugins are isolated per originating server (trust,
+  settings, RPC/events and sessions). A hub/page-server plugin stays mounted
+  while another server is active but is confined to the hub; install the plugin
+  on each server where you want the badge. Local-path plugins in Desktop's
+  local `opencode.json(c)` keep access across the window's servers. The GUI
+  never uses `{ server: "*" }` event filters; the 2.6.7 host rejects wildcard
+  subscriptions for server-delivered plugins.
 - Uninstalling leaves KV settings; reset them first for a clean slate.
 - If the server is unreachable, clients keep last settings/defaults; Desktop shows
   a connection warning with Retry.
