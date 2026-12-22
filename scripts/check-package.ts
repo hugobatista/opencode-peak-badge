@@ -148,6 +148,9 @@ for (const full of guiFiles) {
   if (/\bStore\.global\s*\(/.test(text)) {
     fail(`Store.global is not Psychoscript in ${rel}`)
   }
+  if (/\bserver\s*:\s*["']\*["']|\ballServers\s*:\s*true\b/.test(text)) {
+    fail(`GUI must not subscribe to or request every server (server: "*" / allServers); omit the filter (a server-delivered plugin is pinned to its origin) and filter event.serverId: ${rel}`)
+  }
   if (/\b(?:document|window)\.(?:querySelector|querySelectorAll|getElementById|createElement|body|documentElement|addEventListener|dispatchEvent|location|history|requestAnimationFrame|getComputedStyle)\b/.test(text)) {
     fail(`DOM/browser API used inside the Psychoscript GUI: ${rel}`)
   }
